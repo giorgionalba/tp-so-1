@@ -1,5 +1,8 @@
 CC      := gcc
-CFLAGS  := -Wall -Wextra -std=c11 -g -Iinclude
+# _POSIX_C_SOURCE=200809L habilita las declaraciones POSIX.1-2008
+# (ftruncate, shm_open, sem_init, sigaction, pselect, ...) que -std=c11
+# por si solo no expone en glibc.
+CFLAGS  := -Wall -Wextra -std=c11 -D_POSIX_C_SOURCE=200809L -g -Iinclude
 LDFLAGS := -pthread -lrt
 
 BIN_DIR := bin
