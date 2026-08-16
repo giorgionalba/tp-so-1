@@ -38,6 +38,25 @@ Esa imagen es la referencia real: trae Valgrind y es donde se van a evaluar los 
 que herramientas como Valgrind están disponibles en el host (en Mac, y en particular Apple Silicon,
 puede no estar instalado o no funcionar bien) — correrlas ahí adentro, no en el host.
 
+**Compilar y correr todo dentro del contenedor**, no en el host (en Mac, `make` ni siquiera linkea:
+falta `-lrt` y `sem_init`/`sem_destroy` están deprecados fuera de Linux). El enunciado no explica
+cómo invocar el contenedor, así que dejamos acá cómo lo venimos usando nosotros (no es un requisito
+de la cátedra, es nuestra convención):
+
+```
+# build
+docker run --rm -v "$(pwd)":/work -w /work agodio/itba-so-multiarch:3.1 make
+
+# shell interactiva, para correr master/view/player a mano y probar entre ellos
+docker run --rm -it -v "$(pwd)":/work -w /work agodio/itba-so-multiarch:3.1 bash
+```
+
+Si se necesitan dos `docker run` en paralelo (por ejemplo, dos terminales) que vean la misma memoria
+compartida, hace falta `--ipc=host` en ambos, o directamente usar `docker exec` sobre el mismo
+contenedor ya corriendo — cada `docker run` sin eso arranca con su propio `/dev/shm` aislado. En el
+sistema real esto no aplica: master, view y player corren como procesos (fork/exec) dentro de un
+mismo contenedor, no en contenedores separados.
+
 ## Arquitectura
 
 - `include/chompchamps.h`: structs compartidas entre los 3 binarios (`GameState`, `GameSync`) y
