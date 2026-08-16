@@ -8,6 +8,7 @@
 
 #define MAX_PLAYERS 9
 #define PLAYER_NAME_LEN 16
+#define NUM_DIRECTIONS 8
 
 #define SHM_STATE_NAME "/game_state"
 #define SHM_SYNC_NAME "/game_sync"
@@ -17,8 +18,8 @@
 #define DEFAULT_DELAY_MS 200
 #define DEFAULT_TIMEOUT_SEC 10
 
-extern const int MOVE_DX[8];
-extern const int MOVE_DY[8];
+extern const int MOVE_DX[NUM_DIRECTIONS];
+extern const int MOVE_DY[NUM_DIRECTIONS];
 
 typedef struct {
     char name[PLAYER_NAME_LEN];
