@@ -1,21 +1,8 @@
+#include "args.h"
 #include "chompchamps.h"
 #include "shm.h"
 
-#include <errno.h>
-#include <limits.h>
 #include <stdio.h>
-#include <stdlib.h>
-
-static int parse_ushort(const char *str, unsigned short *out) {
-    char *end;
-    errno = 0;
-    long value = strtol(str, &end, 10);
-    if (errno != 0 || end == str || *end != '\0' || value < 0 || value > USHRT_MAX) {
-        return -1;
-    }
-    *out = (unsigned short)value;
-    return 0;
-}
 
 int main(int argc, char *argv[]) {
     if (argc != 3) {
