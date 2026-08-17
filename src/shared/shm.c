@@ -7,6 +7,9 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+/* Permisos del objeto de memoria compartida: rw solo para el owner. */
+#define SHM_FILE_MODE 0600
+
 /*
  * Abre (creando o no) la memoria compartida `name`, la trunca a `size`
  * cuando corresponde crearla, y la mapea. Encapsula la secuencia
@@ -19,7 +22,7 @@
  */
 static int shm_map(const char *name, size_t size, int create, void **out) {
     int flags = create ? (O_CREAT | O_EXCL | O_RDWR) : O_RDWR;
-    int fd = shm_open(name, flags, 0600);
+    int fd = shm_open(name, flags, SHM_FILE_MODE);
     if (fd == -1) {
         return -1;
     }
