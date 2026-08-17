@@ -10,6 +10,10 @@
 #define PLAYER_NAME_LEN 16
 #define NUM_DIRECTIONS 8
 
+/* Rango de recompensa de una celda libre del tablero (ver GameState.board). */
+#define CELL_REWARD_MIN 1
+#define CELL_REWARD_MAX 9
+
 #define SHM_STATE_NAME "/game_state"
 #define SHM_SYNC_NAME "/game_sync"
 
