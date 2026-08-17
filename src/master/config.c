@@ -1,7 +1,7 @@
 #include "config.h"
 
-#include <errno.h>
-#include <limits.h>
+#include "args.h"
+
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -24,49 +24,32 @@ static void print_usage(const char *prog) {
             MAX_PLAYERS);
 }
 
-/* Parsea un entero sin signo en base 10, sin espacios ni signo. */
-static int parse_uint(const char *str, unsigned long *out) {
-    if (str == NULL || *str == '\0') {
-        return -1;
-    }
-
-    char *endptr;
-    errno = 0;
-    unsigned long value = strtoul(str, &endptr, 10);
-    if (errno != 0 || *endptr != '\0') {
-        return -1;
-    }
-
-    *out = value;
-    return 0;
-}
-
 /*
- * Parsea un valor unsigned short (usado para -w y -h), validando que no
- * supere USHRT_MAX y que respete el minimo indicado.
+ * Parsea un valor unsigned short (usado para -w y -h) delegando el parseo
+ * base a parse_ushort de shared/args.c, y ademas valida que respete el
+ * minimo indicado.
  */
 static int parse_ushort_min(const char *opt, const char *str, unsigned short min,
                              unsigned short *out) {
-    unsigned long value;
-    if (parse_uint(str, &value) == -1 || value > USHRT_MAX) {
+    unsigned short value;
+    if (parse_ushort(str, &value) == -1) {
         fprintf(stderr, "Valor invalido para %s: '%s'\n", opt, str);
         return -1;
     }
     if (value < min) {
-        fprintf(stderr, "%s debe ser al menos %u (recibido %lu)\n", opt, min, value);
+        fprintf(stderr, "%s debe ser al menos %u (recibido %u)\n", opt, min, value);
         return -1;
     }
-    *out = (unsigned short)value;
+    *out = value;
     return 0;
 }
 
+/* Parsea -d/-t/-s delegando a parse_uint de shared/args.c. */
 static int parse_uint_opt(const char *opt, const char *str, unsigned int *out) {
-    unsigned long value;
-    if (parse_uint(str, &value) == -1 || value > UINT_MAX) {
+    if (parse_uint(str, out) == -1) {
         fprintf(stderr, "Valor invalido para %s: '%s'\n", opt, str);
         return -1;
     }
-    *out = (unsigned int)value;
     return 0;
 }
 
