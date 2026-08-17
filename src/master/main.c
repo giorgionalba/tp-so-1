@@ -56,10 +56,20 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    /* TODO: crear procesos de jugadores/vista (dup2 del extremo de
-     * escritura de cada pipe a stdout del hijo correspondiente, y cierre
-     * de ese extremo en el master una vez hecho el fork), loop principal
-     * de atencion de movimientos (round-robin via pselect sobre los
+    if (players_spawn(state, config.player_paths, pipes, state->player_count) == -1) {
+        perror("players_spawn");
+        pipes_close_all(pipes, state->player_count);
+        sync_destroy(sync);
+        shm_unmap_sync(sync);
+        shm_destroy_sync();
+        shm_unmap_state(state, config.width, config.height);
+        shm_destroy_state();
+        return EXIT_FAILURE;
+    }
+
+    /* TODO: crear proceso de vista (mismo criterio que players_spawn pero
+     * solo con ancho/alto como argv, sin pipe), loop principal de
+     * atencion de movimientos (round-robin via pselect sobre los
      * read_fd), manejo de SIGTERM/SIGUSR1, espera final de hijos. */
 
     pipes_close_all(pipes, state->player_count);
