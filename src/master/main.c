@@ -1,5 +1,6 @@
 #include "board.h"
 #include "config.h"
+#include "pipes.h"
 #include "players.h"
 
 #include "shm.h"
@@ -44,10 +45,24 @@ int main(int argc, char *argv[]) {
     board_generate_rewards(state, config.seed);
     board_place_players(state, state->player_count);
 
-    /* TODO: crear pipes y procesos de jugadores/vista, loop principal de
-     * atencion de movimientos (round-robin via pselect), manejo de
-     * SIGTERM/SIGUSR1, espera final de hijos. */
+    PlayerPipe pipes[MAX_PLAYERS];
+    if (pipes_create(pipes, state->player_count) == -1) {
+        perror("pipes_create");
+        sync_destroy(sync);
+        shm_unmap_sync(sync);
+        shm_destroy_sync();
+        shm_unmap_state(state, config.width, config.height);
+        shm_destroy_state();
+        return EXIT_FAILURE;
+    }
 
+    /* TODO: crear procesos de jugadores/vista (dup2 del extremo de
+     * escritura de cada pipe a stdout del hijo correspondiente, y cierre
+     * de ese extremo en el master una vez hecho el fork), loop principal
+     * de atencion de movimientos (round-robin via pselect sobre los
+     * read_fd), manejo de SIGTERM/SIGUSR1, espera final de hijos. */
+
+    pipes_close_all(pipes, state->player_count);
     sync_destroy(sync);
     shm_unmap_sync(sync);
     shm_destroy_sync();
