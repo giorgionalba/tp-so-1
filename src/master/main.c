@@ -1,5 +1,6 @@
 #include "board.h"
 #include "config.h"
+#include "players.h"
 
 #include "shm.h"
 #include "sync.h"
@@ -39,6 +40,7 @@ int main(int argc, char *argv[]) {
     state->width = config.width;
     state->height = config.height;
     state->player_count = (unsigned char)config.player_count;
+    players_init_names(state, config.player_paths, state->player_count);
     board_generate_rewards(state, config.seed);
     board_place_players(state, state->player_count);
 
