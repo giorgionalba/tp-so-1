@@ -40,4 +40,13 @@ void players_init_names(GameState *state, const char *player_paths[], unsigned c
  */
 int players_spawn(GameState *state, const char *player_paths[], PlayerPipe pipes[], unsigned char player_count);
 
+/*
+ * Mata (SIGKILL) y espera (waitpid) a los primeros `count` jugadores de
+ * state->players. Pensada tanto para el rollback interno de un
+ * players_spawn parcial como para que el caller la reuse si necesita
+ * abortar a los jugadores ya creados por una falla posterior (por
+ * ejemplo, si el fork del proceso de la vista falla, ver view_spawn).
+ */
+void players_kill_all(GameState *state, unsigned char count);
+
 #endif
