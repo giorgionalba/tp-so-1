@@ -2,6 +2,7 @@
 #include "config.h"
 #include "pipes.h"
 #include "players.h"
+#include "view.h"
 
 #include "shm.h"
 #include "sync.h"
@@ -67,10 +68,23 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    /* TODO: crear proceso de vista (mismo criterio que players_spawn pero
-     * solo con ancho/alto como argv, sin pipe), loop principal de
-     * atencion de movimientos (round-robin via pselect sobre los
-     * read_fd), manejo de SIGTERM/SIGUSR1, espera final de hijos. */
+    pid_t view_pid = -1;
+    if (config.view_path != NULL &&
+        view_spawn(config.view_path, state->width, state->height, &view_pid) == -1) {
+        perror("view_spawn");
+        players_kill_all(state, state->player_count);
+        pipes_close_all(pipes, state->player_count);
+        sync_destroy(sync);
+        shm_unmap_sync(sync);
+        shm_destroy_sync();
+        shm_unmap_state(state, config.width, config.height);
+        shm_destroy_state();
+        return EXIT_FAILURE;
+    }
+
+    /* TODO: loop principal de atencion de movimientos (round-robin via
+     * pselect sobre los read_fd), manejo de SIGTERM/SIGUSR1, espera
+     * final de hijos (incluida la vista, ver view_pid). */
 
     pipes_close_all(pipes, state->player_count);
     sync_destroy(sync);

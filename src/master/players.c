@@ -73,11 +73,7 @@ static _Noreturn void player_child_exec(const char *path, unsigned short width, 
     _exit(EXIT_FAILURE);
 }
 
-/*
- * Deshace un players_spawn parcial: mata (SIGKILL) y espera (waitpid) a
- * los primeros `count` jugadores ya creados en state->players.
- */
-static void kill_spawned_players(GameState *state, unsigned char count) {
+void players_kill_all(GameState *state, unsigned char count) {
     for (unsigned char id = 0; id < count; id++) {
         kill(state->players[id].pid, SIGKILL);
     }
@@ -91,7 +87,7 @@ int players_spawn(GameState *state, const char *player_paths[], PlayerPipe pipes
         pid_t pid = fork();
         if (pid == -1) {
             int saved_errno = errno;
-            kill_spawned_players(state, id);
+            players_kill_all(state, id);
             errno = saved_errno;
             return -1;
         }
