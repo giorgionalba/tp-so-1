@@ -2,3 +2,4 @@ spec/*
 bin/
 obj/
 .DS_Store
+.scratch/
