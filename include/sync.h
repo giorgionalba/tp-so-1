@@ -28,4 +28,21 @@ int sync_init(GameSync *sync);
  */
 void sync_destroy(GameSync *sync);
 
+/*
+ * Lado lector (jugador) del problema de lectores-escritores con
+ * prevencion de inanicion del escritor: el master es el unico escritor
+ * del GameState, y cualquier cantidad de jugadores puede leerlo en
+ * simultaneo. Cada jugador debe invocar state_read_lock() antes de leer
+ * el GameState compartido y state_read_unlock() apenas termina de
+ * leerlo, para nunca ver un estado a medio escribir por el master sin
+ * bloquear a otros jugadores que esten leyendo al mismo tiempo. La vista
+ * no participa de este protocolo (se sincroniza aparte via view_notify/
+ * view_done).
+ *
+ * Devuelven 0 en exito, -1 y errno en error. Si falla un paso intermedio,
+ * se deshace lo ya adquirido antes de devolver el error.
+ */
+int state_read_lock(GameSync *sync);
+int state_read_unlock(GameSync *sync);
+
 #endif
