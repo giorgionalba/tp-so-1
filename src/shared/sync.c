@@ -11,6 +11,16 @@
 #define SYNC_SCALAR_SEM_COUNT 5
 #define SYNC_SEM_COUNT (SYNC_SCALAR_SEM_COUNT + MAX_PLAYERS)
 
+/*
+ * Restaura el errno guardado antes del rollback (las llamadas de rollback
+ * pueden pisarlo) y devuelve -1. Evita repetir "errno = saved_errno;
+ * return -1;" en cada rama de error de este archivo.
+ */
+static int restore_errno_and_fail(int saved_errno) {
+    errno = saved_errno;
+    return -1;
+}
+
 int sync_init(GameSync *sync) {
     sync->readers_count = 0;
 
@@ -50,8 +60,7 @@ int sync_init(GameSync *sync) {
             for (int j = 0; j < i; j++) {
                 sem_destroy(sems[j]);
             }
-            errno = saved_errno;
-            return -1;
+            return restore_errno_and_fail(saved_errno);
         }
     }
 
@@ -80,8 +89,7 @@ int state_read_lock(GameSync *sync) {
     if (sem_wait(&sync->readers_count_mutex) == -1) {
         int saved_errno = errno;
         sem_post(&sync->writer_mutex);
-        errno = saved_errno;
-        return -1;
+        return restore_errno_and_fail(saved_errno);
     }
 
     sync->readers_count++;
@@ -92,15 +100,34 @@ int state_read_lock(GameSync *sync) {
         sync->readers_count--;
         sem_post(&sync->readers_count_mutex);
         sem_post(&sync->writer_mutex);
-        errno = saved_errno;
-        return -1;
+        return restore_errno_and_fail(saved_errno);
     }
 
     if (sem_post(&sync->readers_count_mutex) == -1) {
-        return -1;
+        int saved_errno = errno;
+        sync->readers_count--;
+        if (sync->readers_count == 0) {
+            sem_post(&sync->state_mutex);
+        }
+        sem_post(&sync->writer_mutex);
+        return restore_errno_and_fail(saved_errno);
     }
 
-    return sem_post(&sync->writer_mutex);
+    if (sem_post(&sync->writer_mutex) == -1) {
+        int saved_errno = errno;
+        /* readers_count_mutex ya se libero arriba: hay que volver a
+         * tomarlo para deshacer el registro de este lector. */
+        if (sem_wait(&sync->readers_count_mutex) == 0) {
+            sync->readers_count--;
+            if (sync->readers_count == 0) {
+                sem_post(&sync->state_mutex);
+            }
+            sem_post(&sync->readers_count_mutex);
+        }
+        return restore_errno_and_fail(saved_errno);
+    }
+
+    return 0;
 }
 
 int state_read_unlock(GameSync *sync) {
@@ -114,7 +141,9 @@ int state_read_unlock(GameSync *sync) {
     int result = (sync->readers_count == 0) ? sem_post(&sync->state_mutex) : 0;
 
     if (sem_post(&sync->readers_count_mutex) == -1) {
-        return -1;
+        int saved_errno = errno;
+        sync->readers_count++;
+        return restore_errno_and_fail(saved_errno);
     }
 
     return result;
