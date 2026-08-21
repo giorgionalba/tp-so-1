@@ -148,3 +148,34 @@ int state_read_unlock(GameSync *sync) {
 
     return result;
 }
+
+int state_writer_lock(GameSync *sync) {
+    /* A diferencia de un lector, el escritor mantiene writer_mutex tomado
+     * durante toda la escritura: es lo que le impide a nuevos lectores
+     * colarse mientras el espera o escribe, evitando su inanicion. */
+    if (sem_wait(&sync->writer_mutex) == -1) {
+        return -1;
+    }
+
+    if (sem_wait(&sync->state_mutex) == -1) {
+        int saved_errno = errno;
+        sem_post(&sync->writer_mutex);
+        return restore_errno_and_fail(saved_errno);
+    }
+
+    return 0;
+}
+
+int state_writer_unlock(GameSync *sync) {
+    /* Se intenta liberar ambos aunque el primero falle (caso extremo,
+     * solo posible ante un uso incorrecto de los semaforos), para no
+     * dejar ninguno tomado de mas. */
+    int result = 0;
+    if (sem_post(&sync->state_mutex) == -1) {
+        result = -1;
+    }
+    if (sem_post(&sync->writer_mutex) == -1) {
+        result = -1;
+    }
+    return result;
+}
