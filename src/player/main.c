@@ -1,5 +1,6 @@
 #include "args.h"
 #include "chompchamps.h"
+#include "loop.h"
 #include "shm.h"
 
 #include <stdio.h>
@@ -35,7 +36,12 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
+    int result = player_run(state, sync, (unsigned char)id);
+    if (result == -1) {
+        perror("player_run");
+    }
+
     shm_unmap_sync(sync);
     shm_unmap_state(state, width, height);
-    return 0;
+    return result == -1 ? 1 : 0;
 }
