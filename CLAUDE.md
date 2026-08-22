@@ -57,6 +57,41 @@ contenedor ya corriendo — cada `docker run` sin eso arranca con su propio `/de
 sistema real esto no aplica: master, view y player corren como procesos (fork/exec) dentro de un
 mismo contenedor, no en contenedores separados.
 
+## Interoperabilidad con el master de referencia
+
+`spec/ChompChamps` no es solo documentación, es un test. **Antes de dar por terminada cualquier tarea
+que toque memoria compartida, semáforos, pipes o el protocolo de sincronización, hay que correr
+nuestra view y nuestro player contra él.** Que compile sin warnings, que pase Valgrind y que ande
+con nuestro propio master no alcanza.
+
+```
+# nuestra view + nuestro player contra el master de la catedra
+docker run --rm -v "$(pwd)":/work -w /work agodio/itba-so-multiarch:3.1 \
+  ./spec/ChompChamps -w 10 -h 10 -d 200 -s 1 -v ./bin/view -p ./bin/player
+
+# con varios jugadores
+docker run --rm -v "$(pwd)":/work -w /work agodio/itba-so-multiarch:3.1 \
+  ./spec/ChompChamps -w 12 -h 12 -d 100 -s 7 -v ./bin/view -p ./bin/player ./bin/player ./bin/player
+```
+
+Uso: `ChompChamps [-w width] [-h height] [-d delay] [-s seed] [-v view] [-t timeout] [-i] -p player1 player2 ...`.
+El tablero mínimo es 10x10; más chico lo rechaza.
+
+Qué mirar en la salida: tiene que terminar con `View exited (0)` y un `Player ... exited (0)` por
+jugador. El master de referencia **valida el protocolo** y avisa con mensajes del estilo
+`View must sem_post(B)` o `Player must sem_wait(G[id])` cuando no se lo respeta. Cualquiera de esos
+mensajes es un bug nuestro, no un problema del binario.
+
+La cátedra provee el master de referencia pero no una view ni un player de referencia, así que el
+único sentido testeable es este: nuestros binarios contra su master.
+
+**Por qué está esta regla.** Durante buena parte del desarrollo se probó todo solo contra nuestro
+propio master, y así la vista pasaba sin problemas. La primera vez que se la corrió contra
+`spec/ChompChamps` falló de entrada con `shm_attach_state: Permission denied`: el master de
+referencia crea `/game_state` con modo `0640` y lanza a cada hijo bajo otro UID, mientras que
+nosotros nos adjuntábamos pidiendo escritura. Ese tipo de diferencia **solo aparece corriendo contra
+el binario de la cátedra**, que es además la condición en la que se evalúa el TP.
+
 ## Arquitectura
 
 - `include/chompchamps.h`: structs compartidas entre los 3 binarios (`GameState`, `GameSync`) y
