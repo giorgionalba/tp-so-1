@@ -45,4 +45,29 @@ void sync_destroy(GameSync *sync);
 int state_read_lock(GameSync *sync);
 int state_read_unlock(GameSync *sync);
 
+/*
+ * Lado escritor (master) del mismo problema: el master es el unico
+ * escritor del GameState, y debe invocar state_writer_lock() antes de
+ * leer y/o modificar el tablero o los jugadores, y state_writer_unlock()
+ * apenas termina, para que ningun jugador vea un estado a medio escribir.
+ *
+ * state_writer_lock() toma primero writer_mutex y lo mantiene tomado
+ * durante toda la escritura (a diferencia de un lector, que lo libera
+ * apenas se registra en readers_count). Es justamente eso lo que evita
+ * que el master quede esperando indefinidamente: en cuanto quiere
+ * escribir, ningun jugador nuevo puede empezar a leer hasta que termine
+ * (ver state_read_lock en sync.c), asi que la cantidad de lectores que
+ * puede tener que esperar esta acotada a los que ya habian entrado antes
+ * de que el pidiera el candado, nunca crece sin limite mientras el
+ * escritor espera.
+ *
+ * Devuelven 0 en exito, -1 y errno en error. Si state_writer_lock()
+ * falla al tomar state_mutex despues de haber tomado writer_mutex, lo
+ * libera antes de devolver el error (para no dejarlo tomado para
+ * siempre). state_writer_unlock() intenta liberar ambos aunque el
+ * primero falle, para no dejar ninguno tomado de mas.
+ */
+int state_writer_lock(GameSync *sync);
+int state_writer_unlock(GameSync *sync);
+
 #endif
