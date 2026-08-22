@@ -29,6 +29,10 @@ int shm_create_sync(GameSync **sync);
  * height deben coincidir con los que uso el master, ya que determinan el
  * tamano a mapear (los reciben la vista y el jugador como parametros).
  *
+ * El mapeo es de SOLO LECTURA: escribir en *state aborta con SIGSEGV. Es lo
+ * unico que permite el master de referencia, que crea el estado sin permiso
+ * de escritura para sus hijos.
+ *
  * Devuelve 0 y setea *state en exito, -1 y errno en error.
  */
 int shm_attach_state(unsigned short width, unsigned short height, GameState **state);
