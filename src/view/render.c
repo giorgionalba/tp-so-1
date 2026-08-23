@@ -1,6 +1,7 @@
 #include "render.h"
 
 #include <stdio.h>
+#include <unistd.h>
 
 /* Ancho de columna usado para imprimir cada celda del tablero. */
 #define BOARD_CELL_WIDTH 4
@@ -17,15 +18,107 @@
 #define COL_MOVES_WIDTH 9
 #define COL_BLOCKED_WIDTH 9
 
+#define ANSI_RESET "\x1b[0m"
+#define ANSI_BOLD "\x1b[1m"
+
+/*
+ * Bloque solido: celda de territorio ya capturado por un jugador (cuerpo
+ * de su "snake"). Circulo solido: su posicion actual (cabeza), para que
+ * se distinga del resto del cuerpo de un vistazo.
+ */
+#define GLYPH_BODY "█"
+#define GLYPH_HEAD "●"
+
+/*
+ * Un color ANSI por jugador (hasta MAX_PLAYERS). Se evitan negro y blanco
+ * a proposito -- se confunden con el fondo o el texto segun el tema de la
+ * terminal -- y se completa con variantes brillantes para tener 9 colores
+ * bien distinguibles entre si.
+ */
+static const char *const PLAYER_COLORS[MAX_PLAYERS] = {
+    "\x1b[31m", "\x1b[32m", "\x1b[33m", "\x1b[34m", "\x1b[35m", "\x1b[36m", "\x1b[91m", "\x1b[92m", "\x1b[94m",
+};
+
+/*
+ * Indica si conviene emitir codigos ANSI: solo si stdout es una terminal.
+ * Si la salida esta redirigida a un archivo o un pipe (por ejemplo, para
+ * comparar el output contra el master de referencia), los codigos de
+ * escape ensuciarian el resultado en vez de interpretarse como color, asi
+ * que en ese caso se cae al formato numerico plano de siempre.
+ *
+ * isatty() no cambia durante la vida del proceso, asi que el resultado se
+ * cachea: evita repetir la syscall en cada render (una vez por cambio de
+ * estado del juego).
+ */
+static bool color_enabled(void) {
+    static int cached = -1; /* -1 = sin calcular, 0 = no, 1 = si */
+    if (cached == -1) {
+        cached = isatty(STDOUT_FILENO) ? 1 : 0;
+    }
+    return cached == 1;
+}
+
+/*
+ * Imprime una celda del tablero. Sin color (ver color_enabled), reproduce
+ * exactamente el formato numerico anterior: la recompensa si esta libre,
+ * o -id si esta capturada. Con color, una celda libre sigue mostrando su
+ * recompensa, pero una capturada se dibuja como el "cuerpo" o la
+ * "cabeza" (ver GLYPH_BODY/GLYPH_HEAD) del jugador dueño, en su color.
+ */
+static void render_cell(const GameState *state, unsigned short x, unsigned short y) {
+    size_t idx = (size_t)y * state->width + x;
+    signed char cell = state->board[idx];
+
+    if (!color_enabled()) {
+        printf("%*d", BOARD_CELL_WIDTH, cell);
+        return;
+    }
+
+    /* El padding se imprime aparte del glyph a proposito: tanto la
+     * recompensa (1-9) como el glyph de un jugador ocupan un unico
+     * caracter visible, asi que alcanza con completar el resto del ancho
+     * de columna con espacios. Si se mezclaran los codigos ANSI dentro de
+     * un mismo %*s, printf los contaria como ancho visible y rompería la
+     * alineacion. */
+    printf("%*s", BOARD_CELL_WIDTH - 1, "");
+
+    if (cell >= CELL_REWARD_MIN) {
+        printf("%d", cell);
+        return;
+    }
+
+    unsigned char owner_id = (unsigned char)(-cell);
+    const Player *owner = &state->players[owner_id];
+    bool is_head = (owner->x == x && owner->y == y);
+
+    printf("%s%s%s%s", is_head ? ANSI_BOLD : "", PLAYER_COLORS[owner_id], is_head ? GLYPH_HEAD : GLYPH_BODY,
+           ANSI_RESET);
+}
+
 static void render_board(const GameState *state) {
     printf("Tablero (%hux%hu):\n", state->width, state->height);
     for (unsigned short y = 0; y < state->height; y++) {
         for (unsigned short x = 0; x < state->width; x++) {
-            size_t idx = (size_t)y * state->width + x;
-            printf("%*d", BOARD_CELL_WIDTH, state->board[idx]);
+            render_cell(state, x, y);
         }
         printf("\n");
     }
+}
+
+/*
+ * Imprime una fila de la tabla de jugadores, coloreada con el mismo color
+ * que su "snake" en el tablero (ver render_cell) cuando hay color
+ * disponible, para poder identificar de un vistazo a que jugador
+ * corresponde cada trazo del tablero.
+ */
+static void render_player_row(unsigned char id, const Player *player) {
+    const char *color = color_enabled() ? PLAYER_COLORS[id] : "";
+    const char *reset = color_enabled() ? ANSI_RESET : "";
+
+    printf("%s%-*u %-*s %*u %*hu %*hu %*u %*u %*s%s\n", color, COL_ID_WIDTH, id, COL_NAME_WIDTH, player->name,
+           COL_SCORE_WIDTH, player->score, COL_COORD_WIDTH, player->x, COL_COORD_WIDTH, player->y,
+           COL_MOVES_WIDTH, player->valid_moves, COL_MOVES_WIDTH, player->invalid_moves, COL_BLOCKED_WIDTH,
+           player->blocked ? "si" : "no", reset);
 }
 
 static void render_players(const GameState *state) {
@@ -35,11 +128,7 @@ static void render_players(const GameState *state) {
            COL_MOVES_WIDTH, "validos", COL_MOVES_WIDTH, "invalidos", COL_BLOCKED_WIDTH,
            "bloqueado");
     for (unsigned char i = 0; i < state->player_count; i++) {
-        const Player *player = &state->players[i];
-        printf("%-*u %-*s %*u %*hu %*hu %*u %*u %*s\n", COL_ID_WIDTH, i, COL_NAME_WIDTH,
-               player->name, COL_SCORE_WIDTH, player->score, COL_COORD_WIDTH, player->x,
-               COL_COORD_WIDTH, player->y, COL_MOVES_WIDTH, player->valid_moves, COL_MOVES_WIDTH,
-               player->invalid_moves, COL_BLOCKED_WIDTH, player->blocked ? "si" : "no");
+        render_player_row(i, &state->players[i]);
     }
 }
 
