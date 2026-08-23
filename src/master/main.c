@@ -96,10 +96,10 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    /* TODO: manejo de SIGTERM/SIGUSR1 (pausa/fin ordenado) y espera
-     * final de hijos (incluida la vista, ver view_pid), imprimiendo su
-     * valor de retorno/senal y, en el caso de los jugadores, su
-     * puntaje. */
+    /* TODO: manejo de SIGUSR1 (pausa), timeout de inactividad (-t) y
+     * espera final de hijos (incluida la vista, ver view_pid),
+     * imprimiendo su valor de retorno/senal y, en el caso de los
+     * jugadores, su puntaje. */
 
     pipes_close_all(pipes, state->player_count);
     sync_destroy(sync);
