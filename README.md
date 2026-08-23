@@ -1,1 +1,202 @@
-# tp-so-1
+# ChompChamps
+
+TP1 de Sistemas Operativos (ITBA) sobre comunicación entre procesos (IPC). Se implementan tres
+binarios en C que se coordinan vía memoria compartida, semáforos POSIX y pipes:
+
+- **master** (`bin/master`): arma el tablero, crea a los jugadores y a la vista, y arbitra el juego.
+- **view** (`bin/view`): proceso de solo lectura que imprime el estado del tablero cada vez que el
+  master lo notifica.
+- **player** (`bin/player`): proceso que decide y envía movimientos sobre el tablero.
+
+La consigna completa está en `spec/TP 1 ChompChamps.pdf` y el binario `spec/ChompChamps` es el
+master de referencia de la cátedra (ver [Referencias](#referencias)). Ninguno de los dos se
+versiona en este repo (`spec/*` está en `.gitignore`); hay que colocarlos ahí a mano si se los
+necesita.
+
+## Compilación
+
+```
+make          # compila bin/master, bin/view, bin/player
+make clean    # borra bin/ y obj/
+```
+
+El enunciado exige desarrollar, compilar y correr todo dentro de la imagen Docker de la cátedra
+(trae Valgrind y es donde se evalúan los binarios):
+
+```
+docker pull agodio/itba-so-multiarch:3.1
+
+# compilar
+docker run --rm -v "$(pwd)":/work -w /work agodio/itba-so-multiarch:3.1 make
+
+# shell interactiva, para correr y probar los binarios a mano
+docker run --rm -it -v "$(pwd)":/work -w /work agodio/itba-so-multiarch:3.1 bash
+```
+
+En Mac (particularmente Apple Silicon) el `make` fuera del contenedor ni siquiera linkea: falta
+`-lrt` y `sem_init`/`sem_destroy` están deprecados fuera de Linux. No usar el host para compilar
+ni para correr los binarios, y no asumir que Valgrind está disponible ahí.
+
+Si hacen falta dos `docker run` en paralelo (por ejemplo dos terminales) que vean la misma memoria
+compartida, hay que agregar `--ipc=host` a ambos, o usar `docker exec` sobre un contenedor ya
+corriendo: cada `docker run` sin eso arranca con su propio `/dev/shm` aislado. En el sistema real
+esto no aplica — master, view y player corren como procesos (fork/exec) dentro de un mismo
+contenedor.
+
+## Ejecución
+
+```
+bin/master [-w width] [-h height] [-d delay] [-t timeout] [-s seed] [-v view] -p player1 [player2 ...]
+```
+
+| Opción | Significado                                              | Default             |
+|--------|-----------------------------------------------------------|----------------------|
+| `-w`   | ancho del tablero                                          | `10`                |
+| `-h`   | alto del tablero                                            | `10`                |
+| `-d`   | ms de espera del master al imprimir el estado                | `200`               |
+| `-t`   | segundos sin movimientos válidos antes de terminar el juego | `10`                |
+| `-s`   | semilla para generar el tablero                              | `time(NULL)`        |
+| `-v`   | ruta del binario de la vista                                  | sin vista            |
+| `-p`   | rutas de los binarios de los jugadores (1 a 9, obligatoria)     | —                    |
+
+Ejemplo, corriendo todo dentro del contenedor:
+
+```
+bin/master -w 15 -h 10 -d 100 -v bin/view -p bin/player bin/player
+```
+
+El master nunca invoca a `view`/`player` con un shell (usa `fork` + `execv`), así que `-v` y `-p`
+deben ser rutas a los binarios (relativas o absolutas), no comandos.
+
+### Rutas de vista y jugador para el torneo
+
+Para el torneo, la cátedra corre su propio master de referencia (`spec/ChompChamps`) contra
+nuestros binarios de vista y jugador. Después de `make`, esas rutas son:
+
+```
+bin/view
+bin/player
+```
+
+Por ejemplo, para probar nuestra vista y jugador contra el master de referencia:
+
+```
+spec/ChompChamps -w 10 -h 10 -v bin/view -p bin/player bin/player
+```
+
+`view` espera `<ancho> <alto>` como argv y `player` espera `<ancho> <alto> <id>` (`id` en
+`[0, MAX_PLAYERS)`); ambos son los que les pasa cualquier master, propio o de referencia, así que
+no hace falta invocarlos a mano salvo para debuggear.
+
+## Arquitectura y decisiones de diseño
+
+```
+include/          structs compartidas (GameState, GameSync) y constantes globales
+src/shared/       codigo comun a los 3 binarios (memoria compartida, sincronizacion, parseo de args)
+src/master/       logica especifica del master
+src/view/         logica especifica de la vista
+src/player/       logica especifica del jugador
+```
+
+El detalle de convenciones de código y de nombres ya vive en [CLAUDE.md](CLAUDE.md); acá se
+documentan las decisiones de diseño puntuales de este TP.
+
+**Movimientos.** Un movimiento es un `unsigned char` en `[0, 7]`: dirección `0` es "arriba" y las
+siguientes avanzan en sentido horario (`MOVE_DX`/`MOVE_DY` en `include/chompchamps.h`).
+
+**Tablero (`GameState.board`).** Es un arreglo de `signed char` de tamaño `width * height`. Una
+celda libre vale su recompensa, entre `CELL_REWARD_MIN` y `CELL_REWARD_MAX` (1 a 9). Una celda
+capturada por el jugador `id` vale `-id`: como las recompensas nunca son `0`, el jugador `0` puede
+representarse con `0` sin ambigüedad con una celda libre.
+
+**Generación del tablero.** Las recompensas se generan con `rand_r` y una semilla propia (`-s`),
+en vez de `rand()`/`srand()`, para no depender de un estado global compartido con el resto del
+programa y para que el resultado dependa únicamente de la seed recibida. La posición inicial de
+cada jugador, en cambio, depende solo de `width`/`height`/`player_count` (nunca de la seed): se
+parte el tablero en una grilla de sectores lo más cuadrada posible dado el aspect ratio, y se ubica
+a cada jugador en el centro de su sector. No se buscó replicar el algoritmo de distribución inicial
+del master de referencia (el enunciado no lo exige), solo garantizar determinismo y equidad
+razonable entre jugadores.
+
+**Sincronización (`GameSync`).**
+
+- `view_notify` / `view_done`: protocolo de a pares entre master y vista. El master, después de
+  modificar el estado, hace `sem_post(view_notify)` y espera en `sem_wait(view_done)`; la vista
+  espera en `view_notify`, imprime, y devuelve el control con `sem_post(view_done)`. Mientras el
+  master está bloqueado en `view_done` nadie vuelve a tocar el estado, así que la vista no necesita
+  ninguna otra sincronización para leerlo de forma segura.
+- `writer_mutex` / `state_mutex` / `readers_count_mutex` / `readers_count`: patrón lector-escritor
+  clásico para que los jugadores (lectores, uno por proceso) puedan leer `GameState` en paralelo
+  entre sí sin bloquearse mutuamente, pero nunca al mismo tiempo que el master (escritor) lo
+  modifica. `writer_mutex` le da prioridad al escritor frente a lectores nuevos una vez que está
+  esperando, evitando inanición del master.
+- `player_turn[MAX_PLAYERS]`: un semáforo por jugador, en `1` al arrancar. Cada jugador hace
+  `sem_wait(player_turn[id])` antes de enviar una solicitud de movimiento por su pipe, garantizando
+  que nunca tenga más de una solicitud sin procesar a la vez. El master lo libera
+  (`sem_post`) una única vez por cada solicitud recibida —válida o inválida— al terminar de
+  procesarla. Esto **no** implementa la política de atención round-robin en sí (decidir a qué
+  jugador atender primero entre los que tienen solicitud pendiente es responsabilidad de quien
+  orquesta esa atención, vía `pselect` sobre los pipes), solo evita que un jugador inunde su propio
+  pipe con más de un pedido pendiente.
+
+**Comunicación jugador → master.** Cada jugador tiene un pipe anónimo propio; el extremo de
+escritura se redirige a su `stdout` (`dup2`) antes del `exec`, así que un jugador manda sus
+movimientos escribiéndolos por `stdout` sin necesidad de conocer el descriptor del pipe. El master
+conserva solo el extremo de lectura de cada pipe y usa `pselect` sobre todos ellos para atender
+solicitudes sin espera activa.
+
+**Parseo de argumentos.** `parse_ushort`/`parse_uint` (en `src/shared/args.c`) son la base común
+para toda opción numérica de `master`, `view` y `player`; validan explícitamente que no haya signo,
+basura al final del string ni overflow (algo que `strtoul` sola no garantiza).
+
+## Estado actual / limitaciones
+
+Este repo está en desarrollo activo y **todavía no implementa un juego completo de punta a punta**:
+
+- El master arma el tablero, crea la memoria compartida, hace spawn de jugadores y de la vista, y
+  deja lista toda la infraestructura de sincronización, pero el loop principal de juego (atención
+  round-robin de solicitudes de movimiento vía `pselect`, manejo de `SIGTERM`/`SIGUSR1`, timeout de
+  inactividad, espera final de los hijos) todavía no está implementado (ver el `TODO` en
+  `src/master/main.c`); el master arranca, spawnea todo y cierra el juego enseguida sin procesar
+  movimientos.
+- El proceso `player` todavía no envía movimientos: se conecta a ambas memorias compartidas y
+  termina sin leer el tablero ni escribir nada por `stdout`. El protocolo de lectura del estado
+  para el jugador (lector dentro del esquema lector-escritor) está en desarrollo en una rama aparte
+  todavía no mergeada.
+- La vista sí está completa: implementa el loop `view_notify` → imprimir → `view_done` hasta que el
+  estado indica `game_over`.
+
+En consecuencia, correr `bin/master -p bin/player` hoy termina el juego casi inmediatamente sin
+que se jueguen turnos.
+
+## Problemas encontrados y soluciones
+
+- **`-std=c11` no expone declaraciones POSIX.2008** (`ftruncate`, `sem_init`/`sem_destroy`,
+  `pselect`, ...) en glibc por sí solo. Se agregó `-D_POSIX_C_SOURCE=200809L` a `CFLAGS`.
+- **Un extremo de escritura de pipe abierto de más impide detectar EOF.** Si el master conservara
+  una copia del extremo de escritura del pipe de un jugador, nunca vería EOF en el extremo de
+  lectura aunque ese jugador terminara, y no podría detectar que quedó bloqueado/murió. Por eso el
+  padre cierra `write_fd` apenas hace el `fork` de cada jugador. Por la misma razón, el hijo cierra
+  también los extremos (lectura y escritura) de los pipes del resto de los jugadores antes del
+  `exec`: si no, el master tampoco podría detectar la salida de esos otros jugadores mientras este
+  proceso siga vivo.
+- **Inicialización parcial de recursos multi-paso.** `shm_create_state`/`shm_create_sync`,
+  `sync_init`, `pipes_create` y `players_spawn` pueden fallar a mitad de camino (por ejemplo, el
+  tercer semáforo de nueve no se pudo inicializar). En todos los casos se hace rollback explícito
+  de lo ya creado antes de devolver el error, para no dejar memoria compartida, semáforos, pipes o
+  procesos húerfanos.
+- **`basename(3)` puede mutar su argumento.** La versión POSIX declarada en `<libgen.h>` puede
+  modificar el string de entrada, pero `player_paths` apunta directamente a `argv` del master, que
+  no se debe mutar. Se resolvió con una implementación propia (`path_basename` en
+  `src/master/players.c`) que solo lee el string.
+- **Dos contenedores en paralelo no comparten memoria compartida.** Cada `docker run` aislado
+  arranca con su propio `/dev/shm`, así que correr `master` y `view`/`player` en terminales
+  separadas con `docker run` distintos no funciona: hace falta `--ipc=host` en ambos o correr todo
+  con `docker exec` sobre el mismo contenedor.
+
+## Referencias
+
+- Enunciado completo: `spec/TP 1 ChompChamps.pdf` (no versionado, agregar manualmente).
+- Master de referencia de la cátedra: `spec/ChompChamps` (no versionado). Ante una discrepancia
+  entre el enunciado y ese binario, prevalece el binario, salvo error reconocido por la cátedra.
+- Convenciones de código y de git de este repo: [CLAUDE.md](CLAUDE.md).
