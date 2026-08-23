@@ -100,7 +100,16 @@ static void render_cell(const GameState *state, unsigned short x, unsigned short
         return;
     }
 
+    /* El tablero lo escribe el master en memoria compartida, asi que el
+     * valor se valida antes de usarlo como indice en vez de confiar en que
+     * siempre este en rango. Fuera de rango se cae al formato numerico, que
+     * deja el valor a la vista en lugar de leer fuera de los arreglos. */
     unsigned char owner_id = (unsigned char)(-cell);
+    if (owner_id >= MAX_PLAYERS) {
+        printf("%*d", BOARD_CELL_WIDTH, cell);
+        return;
+    }
+
     const Player *owner = &state->players[owner_id];
     bool is_head = (owner->x == x && owner->y == y);
 
@@ -151,4 +160,11 @@ void view_render(const GameState *state) {
     render_players(state);
     render_board(state);
     printf("\n");
+
+    /* El frame tiene que estar efectivamente escrito antes de que el
+     * llamador le avise al master que termino de imprimir. Contra una
+     * terminal stdout es line buffered y se vacia solo, pero redirigido a un
+     * archivo o un pipe pasa a block buffering: sin este flush se estaria
+     * señalizando "ya imprimi" con el tablero todavia en el buffer. */
+    fflush(stdout);
 }
