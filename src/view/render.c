@@ -34,6 +34,17 @@
 #define ANSI_BOLD "\x1b[1m"
 
 /*
+ * Cursor al origen y borrado desde ahi hasta el final de la pantalla. Con
+ * estas dos secuencias cada frame se dibuja encima del anterior en vez de
+ * apilarse: el tablero queda quieto y se ve cambiar, en lugar de scrollear
+ * un tablero nuevo por cada movimiento. Se pierde el historial en el
+ * scrollback, que para una vista de juego es lo esperable; si hace falta,
+ * la salida redirigida sigue siendo el formato plano y apilado.
+ */
+#define ANSI_CURSOR_HOME "\x1b[H"
+#define ANSI_ERASE_BELOW "\x1b[J"
+
+/*
  * Bloque solido: celda de territorio ya capturado por un jugador (cuerpo
  * de su "snake"). Bloque sombreado, ademas en negrita: su posicion actual
  * (cabeza), para que se distinga del resto del cuerpo de un vistazo.
@@ -155,6 +166,10 @@ static void render_players(const GameState *state) {
 }
 
 void view_render(const GameState *state) {
+    if (color_enabled()) {
+        fputs(ANSI_CURSOR_HOME ANSI_ERASE_BELOW, stdout);
+    }
+
     printf("=== estado del juego (%s%s) ===\n", state->game_over ? "terminado" : "en curso",
            state->paused ? ", pausado" : "");
     render_players(state);
