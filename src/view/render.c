@@ -3,8 +3,20 @@
 #include <stdio.h>
 #include <unistd.h>
 
-/* Ancho de columna usado para imprimir cada celda del tablero. */
-#define BOARD_CELL_WIDTH 4
+/* Ancho de columna usado para imprimir cada celda en el formato plano. */
+#define PLAIN_CELL_WIDTH 4
+
+/*
+ * Ancho, en columnas de terminal, de una celda del tablero dibujada con
+ * color. Un caracter de terminal mide aproximadamente el doble de alto que
+ * de ancho, asi que 2x1 es la relacion que hace que la celda se vea
+ * cuadrada. Igual de importante: los glyphs ocupan la celda entera, sin
+ * espacios de separacion, de modo que dos celdas contiguas quedan pegadas y
+ * un recorrido se lee como un trazo continuo. Con celdas mas anchas quedaban
+ * huecos entre una celda y la siguiente, y los movimientos en diagonal, que
+ * solo comparten un vertice, se veian como manchas sueltas.
+ */
+#define BOARD_CELL_WIDTH 2
 
 /*
  * Anchos de columna de la tabla de jugadores. Se usan tanto para el header
@@ -23,11 +35,15 @@
 
 /*
  * Bloque solido: celda de territorio ya capturado por un jugador (cuerpo
- * de su "snake"). Circulo solido: su posicion actual (cabeza), para que
- * se distinga del resto del cuerpo de un vistazo.
+ * de su "snake"). Bloque sombreado, ademas en negrita: su posicion actual
+ * (cabeza), para que se distinga del resto del cuerpo de un vistazo.
+ *
+ * Ambos miden BOARD_CELL_WIDTH columnas para llenar la celda por completo.
+ * Si la cabeza ocupara menos, el trazo quedaria interrumpido justo en la
+ * punta, que es donde mas se mira.
  */
-#define GLYPH_BODY "█"
-#define GLYPH_HEAD "●"
+#define GLYPH_BODY "██"
+#define GLYPH_HEAD "▓▓"
 
 /*
  * Un color ANSI por jugador (hasta MAX_PLAYERS). Se evitan negro y blanco
@@ -70,20 +86,17 @@ static void render_cell(const GameState *state, unsigned short x, unsigned short
     signed char cell = state->board[idx];
 
     if (!color_enabled()) {
-        printf("%*d", BOARD_CELL_WIDTH, cell);
+        printf("%*d", PLAIN_CELL_WIDTH, cell);
         return;
     }
 
-    /* El padding se imprime aparte del glyph a proposito: tanto la
-     * recompensa (1-9) como el glyph de un jugador ocupan un unico
-     * caracter visible, asi que alcanza con completar el resto del ancho
-     * de columna con espacios. Si se mezclaran los codigos ANSI dentro de
-     * un mismo %*s, printf los contaria como ancho visible y rompería la
-     * alineacion. */
-    printf("%*s", BOARD_CELL_WIDTH - 1, "");
-
+    /* La recompensa ocupa un unico caracter visible, asi que el padding de
+     * %*d completa el ancho de la celda. Con los glyphs de un jugador no se
+     * puede hacer lo mismo: printf contaria los codigos ANSI como ancho
+     * visible y romperia la alineacion, por eso esos glyphs ya vienen con
+     * el ancho exacto de la celda. */
     if (cell >= CELL_REWARD_MIN) {
-        printf("%d", cell);
+        printf("%*d", BOARD_CELL_WIDTH, cell);
         return;
     }
 
