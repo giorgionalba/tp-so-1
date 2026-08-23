@@ -1,5 +1,6 @@
 #include "board.h"
 #include "config.h"
+#include "finish.h"
 #include "game_loop.h"
 #include "pipes.h"
 #include "players.h"
@@ -69,7 +70,7 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    pid_t view_pid = -1;
+    pid_t view_pid = NO_VIEW_PID;
     if (config.view_path != NULL &&
         view_spawn(config.view_path, state->width, state->height, &view_pid) == -1) {
         perror("view_spawn");
@@ -96,10 +97,16 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    /* TODO: manejo de SIGUSR1 (pausa), timeout de inactividad (-t) y
-     * espera final de hijos (incluida la vista, ver view_pid),
-     * imprimiendo su valor de retorno/senal y, en el caso de los
-     * jugadores, su puntaje. */
+    /* TODO: manejo de SIGUSR1 (pausa) y timeout de inactividad (-t). */
+
+    /* Un error aca no saltea la liberacion de recursos: los hijos ya
+     * terminaron o estan terminando, y dejar la memoria compartida y los
+     * semaforos colgados obligaria a limpiarlos a mano antes de la
+     * proxima partida. */
+    int finish_result = finish_wait_children(state, sync, view_pid, state->player_count);
+    if (finish_result == -1) {
+        perror("finish_wait_children");
+    }
 
     pipes_close_all(pipes, state->player_count);
     sync_destroy(sync);
@@ -108,5 +115,5 @@ int main(int argc, char *argv[]) {
     shm_unmap_state(state, config.width, config.height);
     shm_destroy_state();
 
-    return EXIT_SUCCESS;
+    return finish_result == -1 ? EXIT_FAILURE : EXIT_SUCCESS;
 }

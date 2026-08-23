@@ -4,6 +4,14 @@
 #include <sys/types.h>
 
 /*
+ * Valor que el master usa como pid de la vista cuando no hay vista
+ * configurada (no se paso -v, ver config.h): ningun proceso real puede
+ * tener este pid, asi que sirve de centinela para saltear todo lo que
+ * dependa de ella (por ejemplo, esperarla al finalizar, ver finish.h).
+ */
+#define NO_VIEW_PID (-1)
+
+/*
  * Crea el proceso de la vista mediante fork + exec de view_path con argv
  * <ancho> <alto> (ver formato esperado en src/view/main.c).
  *
