@@ -31,7 +31,16 @@
 #define COL_BLOCKED_WIDTH 9
 
 #define ANSI_RESET "\x1b[0m"
-#define ANSI_BOLD "\x1b[1m"
+
+/*
+ * Color de texto de la paleta de 256 colores. Se usa esta paleta y no los 8
+ * colores basicos porque estos ultimos no alcanzan para 9 jugadores: obligan
+ * a repetir tonos (verde y verde brillante para dos jugadores distintos) y no
+ * dejan margen para diferenciar el cuerpo de la cabeza dentro de un mismo
+ * color. Tampoco se usa color de 24 bits, que muchas terminales no
+ * interpretan y dejarian los codigos crudos en pantalla.
+ */
+#define ANSI_FG_256 "\x1b[38;5;%um"
 
 /*
  * Cursor al origen y borrado desde ahi hasta el final de la pantalla. Con
@@ -45,25 +54,40 @@
 #define ANSI_ERASE_BELOW "\x1b[J"
 
 /*
- * Bloque solido: celda de territorio ya capturado por un jugador (cuerpo
- * de su "snake"). Bloque sombreado, ademas en negrita: su posicion actual
- * (cabeza), para que se distinga del resto del cuerpo de un vistazo.
- *
- * Ambos miden BOARD_CELL_WIDTH columnas para llenar la celda por completo.
- * Si la cabeza ocupara menos, el trazo quedaria interrumpido justo en la
- * punta, que es donde mas se mira.
+ * Bloque solido de BOARD_CELL_WIDTH columnas: llena la celda por completo,
+ * que es lo que hace que celdas contiguas formen un trazo continuo. Cuerpo
+ * y cabeza usan el mismo glyph y se distinguen por color (ver
+ * PLAYER_PALETTE), no por forma: si la cabeza usara un glyph mas chico, el
+ * trazo quedaria interrumpido justo en la punta, que es donde mas se mira.
  */
-#define GLYPH_BODY "██"
-#define GLYPH_HEAD "▓▓"
+#define GLYPH_CELL "██"
 
 /*
- * Un color ANSI por jugador (hasta MAX_PLAYERS). Se evitan negro y blanco
- * a proposito -- se confunden con el fondo o el texto segun el tema de la
- * terminal -- y se completa con variantes brillantes para tener 9 colores
- * bien distinguibles entre si.
+ * Dos tonos del mismo color por jugador (hasta MAX_PLAYERS): uno apagado
+ * para el territorio ya capturado y uno intenso para la posicion actual,
+ * de modo que la cabeza se despegue del cuerpo sin cambiar de forma.
+ *
+ * Los 9 tonos intensos son colores distintos entre si y no variantes de
+ * uno mismo, que es lo que pasaba con los 8 colores basicos: dos jugadores
+ * terminaban en verde y verde brillante y no habia forma de diferenciarlos.
+ * Se evitan negro y blanco a proposito, que se confunden con el fondo o el
+ * texto segun el tema de la terminal.
  */
-static const char *const PLAYER_COLORS[MAX_PLAYERS] = {
-    "\x1b[31m", "\x1b[32m", "\x1b[33m", "\x1b[34m", "\x1b[35m", "\x1b[36m", "\x1b[91m", "\x1b[92m", "\x1b[94m",
+typedef struct {
+    unsigned char body;
+    unsigned char head;
+} PlayerPalette;
+
+static const PlayerPalette PLAYER_PALETTE[MAX_PLAYERS] = {
+    {124, 203}, /* rojo */
+    {28, 83},   /* verde */
+    {136, 227}, /* amarillo */
+    {25, 75},   /* azul */
+    {91, 177},  /* violeta */
+    {31, 51},   /* turquesa */
+    {130, 214}, /* naranja */
+    {127, 200}, /* rosa */
+    {106, 154}, /* lima */
 };
 
 /*
@@ -123,9 +147,9 @@ static void render_cell(const GameState *state, unsigned short x, unsigned short
 
     const Player *owner = &state->players[owner_id];
     bool is_head = (owner->x == x && owner->y == y);
+    const PlayerPalette *palette = &PLAYER_PALETTE[owner_id];
 
-    printf("%s%s%s%s", is_head ? ANSI_BOLD : "", PLAYER_COLORS[owner_id], is_head ? GLYPH_HEAD : GLYPH_BODY,
-           ANSI_RESET);
+    printf(ANSI_FG_256 GLYPH_CELL ANSI_RESET, is_head ? palette->head : palette->body);
 }
 
 static void render_board(const GameState *state) {
@@ -145,10 +169,15 @@ static void render_board(const GameState *state) {
  * corresponde cada trazo del tablero.
  */
 static void render_player_row(unsigned char id, const Player *player) {
-    const char *color = color_enabled() ? PLAYER_COLORS[id] : "";
+    /* Se usa el tono intenso, no el del cuerpo: sobre texto el apagado
+     * queda demasiado oscuro para leerse comodo. Es el mismo color, asi que
+     * la asociacion con el trazo del tablero se mantiene. */
+    if (color_enabled()) {
+        printf(ANSI_FG_256, PLAYER_PALETTE[id].head);
+    }
     const char *reset = color_enabled() ? ANSI_RESET : "";
 
-    printf("%s%-*u %-*s %*u %*hu %*hu %*u %*u %*s%s\n", color, COL_ID_WIDTH, id, COL_NAME_WIDTH, player->name,
+    printf("%-*u %-*s %*u %*hu %*hu %*u %*u %*s%s\n", COL_ID_WIDTH, id, COL_NAME_WIDTH, player->name,
            COL_SCORE_WIDTH, player->score, COL_COORD_WIDTH, player->x, COL_COORD_WIDTH, player->y,
            COL_MOVES_WIDTH, player->valid_moves, COL_MOVES_WIDTH, player->invalid_moves, COL_BLOCKED_WIDTH,
            player->blocked ? "si" : "no", reset);
