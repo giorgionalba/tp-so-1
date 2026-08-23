@@ -34,4 +34,17 @@ int pipes_create(PlayerPipe pipes[], unsigned char player_count);
  */
 void pipes_close_all(PlayerPipe pipes[], unsigned char player_count);
 
+/*
+ * Cierra el extremo de lectura del pipe del jugador player_id y lo deja
+ * en -1. Se llama apenas el master detecta EOF (o un error de lectura)
+ * en ese pipe: libera el descriptor de inmediato en vez de esperar al
+ * cleanup final, y deja pipes[player_id].read_fd == -1 como la marca de
+ * que el proceso de ese jugador ya termino -- distinta de
+ * state->players[player_id].blocked (ver board_update_blocked_players en
+ * board.h), que indica que no le quedan movidas validas y puede ser true
+ * con el proceso todavia vivo. finish.c usa esta distincion para saber a
+ * quien todavia hay que liberarle player_turn antes de esperarlo.
+ */
+void pipes_close_read(PlayerPipe pipes[], unsigned char player_id);
+
 #endif

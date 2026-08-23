@@ -84,7 +84,7 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    if (game_loop_run(state, sync, pipes, state->player_count, config.delay_ms,
+    if (game_loop_run(state, sync, pipes, state->player_count, config.delay_ms, config.timeout_sec,
                        config.view_path != NULL) == -1) {
         perror("game_loop_run");
         players_kill_all(state, state->player_count);
@@ -97,13 +97,13 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    /* TODO: manejo de SIGUSR1 (pausa) y timeout de inactividad (-t). */
+    /* TODO: manejo de SIGUSR1 (pausa). */
 
     /* Un error aca no saltea la liberacion de recursos: los hijos ya
      * terminaron o estan terminando, y dejar la memoria compartida y los
      * semaforos colgados obligaria a limpiarlos a mano antes de la
      * proxima partida. */
-    int finish_result = finish_wait_children(state, sync, view_pid, state->player_count);
+    int finish_result = finish_wait_children(state, sync, pipes, view_pid, state->player_count);
     if (finish_result == -1) {
         perror("finish_wait_children");
     }

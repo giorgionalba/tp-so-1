@@ -17,16 +17,20 @@
 #define EXIT_DESCRIPTION_LEN 64
 
 /*
- * Habilita a cada jugador todavia vivo a dar una ultima vuelta de su loop
- * para que vea game_over y termine por su cuenta (ver finish.h). Los que
- * ya estan bloqueados no necesitan el post: su pipe dio EOF, que es
- * justamente lo que registra que ya terminaron.
+ * Habilita a cada jugador cuyo proceso todavia no confirmo haber
+ * terminado a dar una ultima vuelta de su loop para que vea game_over y
+ * termine por su cuenta (ver finish.h). Se guia por pipes[id].read_fd
+ * (-1 una vez que el master vio EOF en ese pipe), no por
+ * state->players[id].blocked: ese flag puede estar en true con el
+ * proceso todavia vivo (se quedo sin movidas posibles, ver
+ * board_update_blocked_players), y ese jugador tambien necesita el post
+ * para salir de su sem_wait(player_turn[id]).
  *
  * Devuelve 0 en exito, -1 y errno si sem_post falla.
  */
-static int release_live_players(const GameState *state, GameSync *sync, unsigned char player_count) {
+static int release_live_players(const PlayerPipe pipes[], GameSync *sync, unsigned char player_count) {
     for (unsigned char id = 0; id < player_count; id++) {
-        if (state->players[id].blocked) {
+        if (pipes[id].read_fd == -1) {
             continue;
         }
         if (player_turn_release(sync, id) == -1) {
@@ -125,9 +129,9 @@ static int wait_players(const GameState *state, unsigned char player_count) {
     return 0;
 }
 
-int finish_wait_children(const GameState *state, GameSync *sync, pid_t view_pid,
+int finish_wait_children(const GameState *state, GameSync *sync, const PlayerPipe pipes[], pid_t view_pid,
                           unsigned char player_count) {
-    if (release_live_players(state, sync, player_count) == -1) {
+    if (release_live_players(pipes, sync, player_count) == -1) {
         return -1;
     }
 
