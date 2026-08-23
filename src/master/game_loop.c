@@ -2,10 +2,12 @@
 
 #include "board.h"
 #include "player_turn.h"
+#include "signals.h"
 #include "view_sync.h"
 
 #include "sync.h"
 
+#include <errno.h>
 #include <sys/select.h>
 #include <unistd.h>
 
@@ -128,15 +130,29 @@ int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned
         }
     }
 
-    while (blocked_count < player_count) {
+    /* Se instala aca, y no en main antes de crear los hijos, para que
+     * jugadores y vista no hereden SIGTERM bloqueada (ver signals.h). */
+    sigset_t pselect_mask;
+    if (signals_setup_sigterm(&pselect_mask) == -1) {
+        return -1;
+    }
+
+    while (blocked_count < player_count && !signals_got_sigterm()) {
         fd_set read_fds;
         int max_fd = build_read_fds(state, pipes, player_count, &read_fds);
 
-        /* Sin sigmask propio: el manejo de SIGTERM/SIGUSR1 (que lo
-         * necesitaria para desenmascararlas solo durante esta espera)
-         * queda para un TODO posterior, ver game_loop.h. */
-        int ready = pselect(max_fd + 1, &read_fds, NULL, NULL, NULL, NULL);
+        /* SIGTERM esta bloqueada fuera de este pselect: pasarle la
+         * mascara sin ella hace que solo pueda llegar mientras esperamos
+         * aca adentro, sin ventana de carrera contra el chequeo del flag
+         * en la condicion del while (ver signals.h). */
+        int ready = pselect(max_fd + 1, &read_fds, NULL, NULL, NULL, &pselect_mask);
         if (ready == -1) {
+            /* EINTR: llego SIGTERM. No es un error, hay que volver a la
+             * condicion del while para que corte el loop de forma
+             * ordenada. */
+            if (errno == EINTR) {
+                continue;
+            }
             return -1;
         }
 
