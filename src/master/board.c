@@ -64,3 +64,31 @@ void board_place_players(GameState *state, unsigned char player_count) {
         state->board[(size_t)y * width + x] = (signed char)(-(int)id);
     }
 }
+
+bool board_apply_move(GameState *state, unsigned char id, unsigned char dir) {
+    Player *player = &state->players[id];
+    bool valid = false;
+
+    if (dir < NUM_DIRECTIONS) {
+        int x = (int)player->x + MOVE_DX[dir];
+        int y = (int)player->y + MOVE_DY[dir];
+
+        if (x >= 0 && x < state->width && y >= 0 && y < state->height) {
+            size_t idx = (size_t)y * state->width + x;
+            if (state->board[idx] >= CELL_REWARD_MIN) {
+                player->score += (unsigned int)state->board[idx];
+                state->board[idx] = (signed char)(-(int)id);
+                player->x = (unsigned short)x;
+                player->y = (unsigned short)y;
+                valid = true;
+            }
+        }
+    }
+
+    if (valid) {
+        player->valid_moves++;
+    } else {
+        player->invalid_moves++;
+    }
+    return valid;
+}

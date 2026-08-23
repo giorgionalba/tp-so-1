@@ -3,6 +3,8 @@
 
 #include "chompchamps.h"
 
+#include <stdbool.h>
+
 /*
  * Genera las recompensas del tablero: cada celda queda con un valor en
  * [CELL_REWARD_MIN, CELL_REWARD_MAX], calculado a partir de `seed` (la
@@ -33,5 +35,25 @@ void board_generate_rewards(GameState *state, unsigned int seed);
  * player_count es 0.
  */
 void board_place_players(GameState *state, unsigned char player_count);
+
+/*
+ * Valida y aplica el movimiento `dir` (ver MOVE_DX/MOVE_DY en
+ * chompchamps.h) del jugador `id`. Es invalido si `dir` cae fuera de
+ * [0, NUM_DIRECTIONS), si el destino queda fuera del tablero, o si la
+ * celda destino ya esta capturada (valor < CELL_REWARD_MIN). En ese
+ * caso no se modifica el tablero ni la posicion del jugador, solo se
+ * incrementa su invalid_moves.
+ *
+ * Si es valido, mueve al jugador a la celda destino, suma su recompensa
+ * al puntaje, marca la celda como capturada (-id) e incrementa
+ * valid_moves.
+ *
+ * El caller debe tener tomado el lock de escritor (state_writer_lock,
+ * ver sync.h) antes de invocarla, ya que modifica el GameState
+ * compartido.
+ *
+ * Devuelve true si el movimiento fue valido, false si fue invalido.
+ */
+bool board_apply_move(GameState *state, unsigned char id, unsigned char dir);
 
 #endif

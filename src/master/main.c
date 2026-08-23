@@ -1,5 +1,6 @@
 #include "board.h"
 #include "config.h"
+#include "game_loop.h"
 #include "pipes.h"
 #include "players.h"
 #include "view.h"
@@ -82,9 +83,23 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    /* TODO: loop principal de atencion de movimientos (round-robin via
-     * pselect sobre los read_fd), manejo de SIGTERM/SIGUSR1, espera
-     * final de hijos (incluida la vista, ver view_pid). */
+    if (game_loop_run(state, sync, pipes, state->player_count, config.delay_ms,
+                       config.view_path != NULL) == -1) {
+        perror("game_loop_run");
+        players_kill_all(state, state->player_count);
+        pipes_close_all(pipes, state->player_count);
+        sync_destroy(sync);
+        shm_unmap_sync(sync);
+        shm_destroy_sync();
+        shm_unmap_state(state, config.width, config.height);
+        shm_destroy_state();
+        return EXIT_FAILURE;
+    }
+
+    /* TODO: manejo de SIGTERM/SIGUSR1 (pausa/fin ordenado) y espera
+     * final de hijos (incluida la vista, ver view_pid), imprimiendo su
+     * valor de retorno/senal y, en el caso de los jugadores, su
+     * puntaje. */
 
     pipes_close_all(pipes, state->player_count);
     sync_destroy(sync);
