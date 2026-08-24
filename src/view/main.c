@@ -1,6 +1,7 @@
 #include "args.h"
 #include "chompchamps.h"
 #include "loop.h"
+#include "screen.h"
 #include "shm.h"
 
 #include <stdio.h>
@@ -30,9 +31,23 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    int result = view_run(state, sync);
+    int result = screen_open(state);
+    if (result == 0) {
+        result = view_run(state, sync);
+    }
+
+    /* La partida termino: se deja el ultimo frame a la vista hasta que el
+     * usuario apriete una tecla, porque al cerrar ncurses la terminal
+     * vuelve a como estaba y el tablero desaparece. */
+    if (result == 0) {
+        screen_wait_for_key();
+    }
+    screen_close();
+
+    /* El error se reporta recien despues de cerrar ncurses: mientras esta
+     * activo se queda con la pantalla y el mensaje no se veria. */
     if (result == -1) {
-        perror("view_run");
+        perror("view");
     }
 
     shm_unmap_sync(sync);

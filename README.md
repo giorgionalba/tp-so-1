@@ -33,6 +33,14 @@ docker run --rm -v "$(pwd)":/work -w /work agodio/itba-so-multiarch:3.1 make
 docker run --rm -it -v "$(pwd)":/work -w /work agodio/itba-so-multiarch:3.1 bash
 ```
 
+La vista usa **ncurses** (permitido explícitamente por el enunciado). La imagen de la cátedra trae
+la librería pero no sus headers, así que hay que instalarlos una vez dentro del contenedor, antes
+de `make`:
+
+```
+apt-get update && apt-get install -y libncurses-dev
+```
+
 En Mac (particularmente Apple Silicon) el `make` fuera del contenedor ni siquiera linkea: falta
 `-lrt` y `sem_init`/`sem_destroy` están deprecados fuera de Linux. No usar el host para compilar
 ni para correr los binarios, y no asumir que Valgrind está disponible ahí.
@@ -117,6 +125,14 @@ parte el tablero en una grilla de sectores lo más cuadrada posible dado el aspe
 a cada jugador en el centro de su sector. No se buscó replicar el algoritmo de distribución inicial
 del master de referencia (el enunciado no lo exige), solo garantizar determinismo y equidad
 razonable entre jugadores.
+
+**Vista.** Dibuja con ncurses en cuatro paneles: título, tablero, marcador y barra de estado. Cada
+jugador tiene un color propio; su recorrido se pinta en el tono apagado de ese color y la celda
+donde está parado en el tono intenso, con su número encima. Necesita una terminal de al menos
+`ancho * 2 + 51` columnas y `alto + 8` filas (un tablero 10x10 entra en 71x18; con muchos jugadores
+el marcador pide alguna fila más); si es más chica, avisa cuánto le falta en vez de dibujar un
+tablero cortado. Con `TERM=xterm-256color` cada jugador tiene un color distinto; con `xterm` a
+secas cae a la paleta de 8 colores y se repiten a partir del séptimo jugador.
 
 **Sincronización (`GameSync`).**
 

@@ -5,7 +5,7 @@
 
 /*
  * Loop principal de la vista: espera en view_notify a que el master
- * notifique un cambio de estado, imprime el estado (view_render) y avisa
+ * notifique un cambio de estado, dibuja el estado (screen_draw) y avisa
  * al master por view_done que ya termino de imprimir. Se repite hasta que
  * el estado leido tenga game_over en true (la ultima notificacion del
  * master es siempre la del estado final).
