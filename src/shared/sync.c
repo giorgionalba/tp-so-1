@@ -21,6 +21,22 @@ static int restore_errno_and_fail(int saved_errno) {
     return -1;
 }
 
+/*
+ * Envoltorio de sem_wait que reintenta automaticamente ante EINTR: el
+ * master instala handlers para SIGTERM/SIGUSR1 que quedan desbloqueados
+ * todo el tiempo (ver signals.h), asi que cualquier sem_wait de este
+ * archivo puede recibir EINTR sin que eso sea un error real ni deba
+ * abortar la operacion de lectura/escritura en curso -- el estado del
+ * semaforo no cambio, solo hay que volver a intentarlo.
+ */
+static int sem_wait_retry(sem_t *sem) {
+    int result;
+    do {
+        result = sem_wait(sem);
+    } while (result == -1 && errno == EINTR);
+    return result;
+}
+
 int sync_init(GameSync *sync) {
     sync->readers_count = 0;
 
@@ -82,11 +98,11 @@ int state_read_lock(GameSync *sync) {
     /* writer_mutex tambien lo toma cada lector al entrar: si un escritor
      * esta esperando, ya lo tomo el, y ningun lector nuevo puede colarse
      * adelante suyo. Es lo que evita la inanicion del escritor. */
-    if (sem_wait(&sync->writer_mutex) == -1) {
+    if (sem_wait_retry(&sync->writer_mutex) == -1) {
         return -1;
     }
 
-    if (sem_wait(&sync->readers_count_mutex) == -1) {
+    if (sem_wait_retry(&sync->readers_count_mutex) == -1) {
         int saved_errno = errno;
         sem_post(&sync->writer_mutex);
         return restore_errno_and_fail(saved_errno);
@@ -95,7 +111,7 @@ int state_read_lock(GameSync *sync) {
     sync->readers_count++;
     /* Solo el primer lector en entrar bloquea state_mutex: mientras haya
      * al menos un lector adentro, el resto no vuelve a tocar ese mutex. */
-    if (sync->readers_count == 1 && sem_wait(&sync->state_mutex) == -1) {
+    if (sync->readers_count == 1 && sem_wait_retry(&sync->state_mutex) == -1) {
         int saved_errno = errno;
         sync->readers_count--;
         sem_post(&sync->readers_count_mutex);
@@ -117,7 +133,7 @@ int state_read_lock(GameSync *sync) {
         int saved_errno = errno;
         /* readers_count_mutex ya se libero arriba: hay que volver a
          * tomarlo para deshacer el registro de este lector. */
-        if (sem_wait(&sync->readers_count_mutex) == 0) {
+        if (sem_wait_retry(&sync->readers_count_mutex) == 0) {
             sync->readers_count--;
             if (sync->readers_count == 0) {
                 sem_post(&sync->state_mutex);
@@ -131,7 +147,7 @@ int state_read_lock(GameSync *sync) {
 }
 
 int state_read_unlock(GameSync *sync) {
-    if (sem_wait(&sync->readers_count_mutex) == -1) {
+    if (sem_wait_retry(&sync->readers_count_mutex) == -1) {
         return -1;
     }
 
@@ -153,11 +169,11 @@ int state_writer_lock(GameSync *sync) {
     /* A diferencia de un lector, el escritor mantiene writer_mutex tomado
      * durante toda la escritura: es lo que le impide a nuevos lectores
      * colarse mientras el espera o escribe, evitando su inanicion. */
-    if (sem_wait(&sync->writer_mutex) == -1) {
+    if (sem_wait_retry(&sync->writer_mutex) == -1) {
         return -1;
     }
 
-    if (sem_wait(&sync->state_mutex) == -1) {
+    if (sem_wait_retry(&sync->state_mutex) == -1) {
         int saved_errno = errno;
         sem_post(&sync->writer_mutex);
         return restore_errno_and_fail(saved_errno);
