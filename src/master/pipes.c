@@ -35,3 +35,7 @@ void pipes_close_all(PlayerPipe pipes[], unsigned char player_count) {
         close_fd(&pipes[id].write_fd);
     }
 }
+
+void pipes_close_read(PlayerPipe pipes[], unsigned char player_id) {
+    close_fd(&pipes[player_id].read_fd);
+}

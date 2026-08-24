@@ -56,4 +56,26 @@ void board_place_players(GameState *state, unsigned char player_count);
  */
 bool board_apply_move(GameState *state, unsigned char id, unsigned char dir);
 
+/*
+ * Recalcula, para cada jugador que todavia no este marcado como
+ * bloqueado, si le queda alguna celda adyacente libre (ver MOVE_DX/
+ * MOVE_DY) y marca players[id].blocked = true si no le queda ninguna.
+ *
+ * Pensada para llamarse despues de cada movimiento valido (ver
+ * game_loop.c): un movimiento puede dejar sin salida tanto a quien lo
+ * hizo como a otro jugador cuya ultima celda libre alrededor acaba de
+ * capturarse. No hace falta esperar a que cada jugador lo note por su
+ * cuenta en su propio turno (ver player/loop.c) para que el master sepa
+ * que ya no puede moverse.
+ *
+ * Nota: esto es distinto de que el proceso del jugador haya terminado
+ * (ver pipes[id].read_fd en game_loop.c) -- un jugador puede quedar sin
+ * movidas validas mientras su proceso sigue vivo, a la espera de que el
+ * master se lo notifique.
+ *
+ * El caller debe tener tomado el lock de escritor (state_writer_lock)
+ * antes de invocarla, igual que board_apply_move.
+ */
+void board_update_blocked_players(GameState *state, unsigned char player_count);
+
 #endif
