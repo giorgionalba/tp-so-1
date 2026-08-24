@@ -64,18 +64,22 @@
  * vista, se le notifica de inmediato (no espera a un evento de juego que
  * con el procesamiento congelado podria tardar en llegar).
  *
- * SIGTERM y SIGUSR1 se detectan via el self-pipe de signals.h (un fd
- * dedicado que los handlers despiertan escribiendo un byte), no
- * bloqueando la señal fuera de pselect y desbloqueandola solo ahi
- * adentro: esa tecnica mas simple no garantiza la entrega si algun pipe
- * de jugador ya tiene datos listos y pselect resuelve sin llegar a
- * dormirse (ver signals.h para el detalle). Como consecuencia, ambas
- * señales quedan desbloqueadas todo el tiempo y pueden interrumpir
- * (EINTR) cualquier otra espera bloqueante del master, no solo pselect.
+ * SIGTERM y SIGUSR1 se manejan con el mecanismo tradicional de señales
+ * (sigaction(2), ver signals.h): quedan desbloqueadas todo el tiempo,
+ * salvo en la breve seccion critica que rodea a cada pselect (bloquear,
+ * chequear los flags, pselect, desbloquear), que es la unica parte del
+ * loop donde su recepcion podria perderse por una condicion de carrera
+ * (ver pselect(2) y el comentario de signals_unblock en signals.h para
+ * el detalle de por que hace falta desbloquear explicitamente despues,
+ * no solo confiar en que pselect restaure la mascara). Como quedan
+ * desbloqueadas la mayor parte del tiempo, tambien pueden interrumpir
+ * (EINTR) cualquier otra espera bloqueante del master fuera de esa
+ * seccion critica (sem_wait en sync.c, read() de un pipe de jugador
+ * aca mismo), que deben tolerarlo en vez de tratarlo como error real.
  *
  * Devuelve 0 en exito, -1 y errno si pselect, read, clock_gettime,
  * state_writer_lock/unlock, player_turn_release, view_sync o la
- * instalacion de los handlers de señales fallan.
+ * instalacion/bloqueo de los handlers de señales fallan.
  */
 int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned char player_count,
                    unsigned int delay_ms, unsigned int timeout_sec, bool has_view);
