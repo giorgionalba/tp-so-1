@@ -1,5 +1,5 @@
 #include "loop.h"
-#include "render.h"
+#include "screen.h"
 
 #include <stdbool.h>
 
@@ -9,7 +9,7 @@ int view_run(GameState *state, GameSync *sync) {
             return -1;
         }
 
-        view_render(state);
+        screen_draw(state);
         bool game_over = state->game_over;
 
         if (sem_post(&sync->view_done) == -1) {

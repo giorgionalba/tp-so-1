@@ -4,6 +4,9 @@ CC      := gcc
 # por si solo no expone en glibc.
 CFLAGS  := -Wall -Wextra -std=c11 -D_POSIX_C_SOURCE=200809L -g -Iinclude
 LDFLAGS := -pthread -lrt
+# Solo la vista usa ncurses. La imagen de la catedra trae la libreria pero no
+# sus headers: hace falta instalar libncurses-dev en el contenedor (ver README).
+VIEW_LDLIBS := -lncurses
 
 BIN_DIR := bin
 OBJ_DIR := obj
@@ -25,7 +28,7 @@ $(BIN_DIR)/master: $(MASTER_OBJ) | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
 
 $(BIN_DIR)/view: $(VIEW_OBJ) | $(BIN_DIR)
-	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
+	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS) $(VIEW_LDLIBS)
 
 $(BIN_DIR)/player: $(PLAYER_OBJ) | $(BIN_DIR)
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
