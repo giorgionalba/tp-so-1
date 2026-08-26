@@ -84,6 +84,20 @@ static struct timespec timespec_sub(struct timespec a, struct timespec b) {
     return result;
 }
 
+/* a + b. Unico uso: correr el deadline de timeout hacia adelante la
+ * duracion exacta de una pausa (ver toggle_pause), asi que ninguno de
+ * los dos operandos es negativo en la practica. */
+static struct timespec timespec_add(struct timespec a, struct timespec b) {
+    struct timespec result;
+    result.tv_sec = a.tv_sec + b.tv_sec;
+    result.tv_nsec = a.tv_nsec + b.tv_nsec;
+    if (result.tv_nsec >= NSEC_PER_SEC) {
+        result.tv_sec++;
+        result.tv_nsec -= NSEC_PER_SEC;
+    }
+    return result;
+}
+
 /* true si a >= b. */
 static bool timespec_ge(struct timespec a, struct timespec b) {
     if (a.tv_sec != b.tv_sec) {
@@ -134,7 +148,8 @@ static int handle_move_request(GameState *state, GameSync *sync, unsigned char i
 
 /*
  * Registra que el jugador id ya no esta disponible: llego EOF, o un
- * error, leyendo su pipe.
+ * error real (nunca EINTR -- eso se filtra antes, en el llamador),
+ * leyendo su pipe.
  *
  * Marca state->players[id].blocked bajo el lock de escritor (no puede
  * moverse, no hay nadie del otro lado que le mande una solicitud), deja
@@ -189,6 +204,11 @@ static int handle_player_gone(GameState *state, GameSync *sync, PlayerPipe pipes
  * sin sesgo hacia el jugador 0), y deja en *had_valid_move si se proceso
  * al menos un movimiento valido en esta vuelta.
  *
+ * Si el read() de un jugador es interrumpido por una señal (EINTR, ver
+ * signals.h), no se lo trata como EOF ni error: se lo deja tal cual
+ * estaba (sin avanzar *next) para que se lo vuelva a intentar despues,
+ * en vez de darlo por bloqueado con una vista parcial de la situacion.
+ *
  * Devuelve 0 en exito, -1 y errno si alguna operacion subyacente falla.
  */
 static int service_ready_players(GameState *state, GameSync *sync, PlayerPipe pipes[],
@@ -211,6 +231,17 @@ static int service_ready_players(GameState *state, GameSync *sync, PlayerPipe pi
 
         unsigned char move;
         ssize_t n = read(pipes[id].read_fd, &move, 1);
+
+        if (n == -1 && errno == EINTR) {
+            /* La lectura se interrumpio por SIGTERM/SIGUSR1 (ver
+             * signals.h), no por EOF ni un error real: el jugador sigue
+             * ahi y su byte sigue sin leer. No se toca *next -- este
+             * jugador queda "todavia no atendido" para que se lo
+             * vuelva a intentar (la proxima vuelta del for, si quedan
+             * offsets, o el proximo barrido completo si no), en vez de
+             * tratarlo como si ya hubiese fallado. */
+            continue;
+        }
 
         /* Se "consumio" el turno de este jugador (se proceso su
          * solicitud, o se detecto que ya no tiene una): la proxima
@@ -249,14 +280,61 @@ static int notify_final_state(GameSync *sync, unsigned int delay_ms, bool has_vi
     return view_sync(sync, delay_ms);
 }
 
+/*
+ * Alterna state->paused (bajo el lock de escritor, para que la vista
+ * nunca la vea a medio escribir) y, si hay vista, la notifica para que
+ * imprima el cambio de inmediato en vez de esperar al proximo evento de
+ * juego -- que con el procesamiento de movimientos congelado podria no
+ * llegar nunca mientras dure la pausa.
+ *
+ * Al entrar en pausa guarda el instante actual en *pause_started_at. Al
+ * salir, corre *deadline hacia adelante exactamente lo que duro la pausa
+ * (ahora - *pause_started_at): es asi, y no evitando tocar deadline en
+ * absoluto, como el timeout de inactividad queda congelado durante la
+ * pausa sin necesidad de que el resto del loop sepa nada de pausas.
+ *
+ * Se llama una vez por cada señal SIGUSR1 nueva que resulte en un numero
+ * impar de alternancias pendientes (ver signals_sigusr1_count), nunca
+ * mas de una vez por vuelta del loop.
+ *
+ * Devuelve 0 en exito, -1 y errno si clock_gettime, state_writer_lock/
+ * unlock o view_sync fallan.
+ */
+static int toggle_pause(GameState *state, GameSync *sync, struct timespec *deadline,
+                         struct timespec *pause_started_at, unsigned int delay_ms, bool has_view) {
+    struct timespec now;
+    if (monotonic_now(&now) == -1) {
+        return -1;
+    }
+
+    bool entering_pause = !state->paused;
+    if (entering_pause) {
+        *pause_started_at = now;
+    } else {
+        *deadline = timespec_add(*deadline, timespec_sub(now, *pause_started_at));
+    }
+
+    if (state_writer_lock(sync) == -1) {
+        return -1;
+    }
+    state->paused = entering_pause;
+    if (state_writer_unlock(sync) == -1) {
+        return -1;
+    }
+
+    return has_view ? view_sync(sync, delay_ms) : 0;
+}
+
 int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned char player_count,
                    unsigned int delay_ms, unsigned int timeout_sec, bool has_view) {
     unsigned char next = 0;
+    unsigned long handled_sigusr1_count = 0;
+    struct timespec pause_started_at = {0};
 
     /* Se instala aca, y no en main antes de crear los hijos, para que
-     * jugadores y vista no hereden SIGTERM bloqueada (ver signals.h). */
-    sigset_t pselect_mask;
-    if (signals_setup_sigterm(&pselect_mask) == -1) {
+     * jugadores y vista no hereden los handlers de SIGTERM/SIGUSR1 (ver
+     * signals.h): no participan de este protocolo. */
+    if (signals_setup() == -1) {
         return -1;
     }
 
@@ -267,34 +345,98 @@ int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned
     deadline = timespec_add_sec(deadline, timeout_sec);
 
     for (;;) {
-        if (signals_got_sigterm()) {
-            break;
-        }
-        if (count_blocked_players(state, player_count) == player_count) {
-            break;
+        /* Que esperar esta vuelta se decide ANTES de la seccion critica
+         * de señales: son todo lecturas/calculos rapidos que no
+         * necesitan proteccion, y dejarlos afuera achica al maximo la
+         * ventana en la que SIGTERM/SIGUSR1 quedan bloqueadas (el
+         * enunciado exige que permanezcan desbloqueadas todo el tiempo
+         * salvo en la seccion critica en si, ver signals.h). */
+        bool waiting_paused = state->paused;
+        fd_set read_fds;
+        int max_fd = -1;
+        struct timespec remaining;
+
+        if (!waiting_paused) {
+            if (count_blocked_players(state, player_count) == player_count) {
+                break;
+            }
+
+            struct timespec now;
+            if (monotonic_now(&now) == -1) {
+                return -1;
+            }
+            if (timespec_ge(now, deadline)) {
+                break;
+            }
+            remaining = timespec_sub(deadline, now);
+            max_fd = build_read_fds(state, pipes, player_count, &read_fds);
         }
 
-        struct timespec now;
-        if (monotonic_now(&now) == -1) {
+        /* Seccion critica (ver signals.h): bloquear, chequear los
+         * flags, y recien ahi llamar a pselect pasandole old_mask (la
+         * mascara sin las señales bloqueadas) es lo que evita perder una
+         * que llegue justo en el medio -- si ya estaba pendiente, ni
+         * siquiera hace falta bloquearse a esperar. */
+        sigset_t old_mask;
+        if (signals_block(&old_mask) == -1) {
             return -1;
         }
-        if (timespec_ge(now, deadline)) {
+
+        bool sigterm_pending = signals_got_sigterm();
+        unsigned long sigusr1_count = signals_sigusr1_count();
+        /* Un numero impar de SIGUSR1 nuevas desde la ultima vuelta
+         * implica que el estado de pausa neto cambio (hay que
+         * togglear), uno par que dos o mas llegaron y se cancelan entre
+         * si (ver signals_sigusr1_count). */
+        bool sigusr1_toggle = (sigusr1_count - handled_sigusr1_count) % 2 != 0;
+        handled_sigusr1_count = sigusr1_count;
+
+        int ready = 0;
+        if (!sigterm_pending && !sigusr1_toggle) {
+            /* Pausado: sin fds ni timeout (NULL, NULL) -- se bloquea
+             * indefinidamente hasta que una señal lo interrumpa, sin
+             * sondear los pipes de los jugadores ni consumir CPU. Sin
+             * pausar: remaining acota la espera al tiempo que falta
+             * para el timeout de inactividad. */
+            ready = waiting_paused ? pselect(0, NULL, NULL, NULL, NULL, &old_mask)
+                                    : pselect(max_fd + 1, &read_fds, NULL, NULL, &remaining, &old_mask);
+        }
+        int saved_errno = errno;
+
+        /* Cierre de la seccion critica. Este desbloqueo explicito -- no
+         * el que hace pselect por su cuenta al volver a bloquear antes
+         * de retornar -- es necesario para no perder una señal que llego
+         * mientras estaba bloqueada si pselect resolvio por una via
+         * rapida sin llegar a dormirse (ver signals.h para el detalle
+         * comprobado empiricamente). */
+        if (signals_unblock() == -1) {
+            return -1;
+        }
+        errno = saved_errno;
+
+        if (sigterm_pending) {
             break;
         }
-        struct timespec remaining = timespec_sub(deadline, now);
+        if (sigusr1_toggle) {
+            if (toggle_pause(state, sync, &deadline, &pause_started_at, delay_ms, has_view) == -1) {
+                return -1;
+            }
+            continue;
+        }
 
-        fd_set read_fds;
-        int max_fd = build_read_fds(state, pipes, player_count, &read_fds);
+        if (waiting_paused) {
+            if (ready == -1 && errno != EINTR) {
+                return -1;
+            }
+            continue;
+        }
 
-        /* SIGTERM esta bloqueada fuera de este pselect: pasarle la
-         * mascara sin ella hace que solo pueda llegar mientras esperamos
-         * aca adentro, sin ventana de carrera contra el chequeo del flag
-         * al principio de esta vuelta (ver signals.h). remaining acota
-         * la espera al tiempo que falta para el timeout de inactividad. */
-        int ready = pselect(max_fd + 1, &read_fds, NULL, NULL, &remaining, &pselect_mask);
         if (ready == -1) {
-            /* EINTR: llego SIGTERM. No es un error, hay que volver al
-             * principio del loop para que corte de forma ordenada. */
+            /* EINTR: puede pasar si la señal se entrega mientras pselect
+             * esta genuinamente bloqueado (en vez de via el desbloqueo
+             * explicito de arriba). No es un error, hay que volver al
+             * principio del loop en vez de seguir esperando con un
+             * remaining que ya quedo desactualizado. */
             if (errno == EINTR) {
                 continue;
             }

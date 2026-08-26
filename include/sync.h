@@ -40,7 +40,11 @@ void sync_destroy(GameSync *sync);
  * view_done).
  *
  * Devuelven 0 en exito, -1 y errno en error. Si falla un paso intermedio,
- * se deshace lo ya adquirido antes de devolver el error.
+ * se deshace lo ya adquirido antes de devolver el error. Una interrupcion
+ * por señal (EINTR) durante alguna espera interna se reintenta sola, no
+ * es un error (ver sem_wait_retry en sync.c) -- relevante porque el
+ * master instala handlers de SIGTERM/SIGUSR1 que quedan desbloqueados
+ * todo el tiempo (ver signals.h en src/master).
  */
 int state_read_lock(GameSync *sync);
 int state_read_unlock(GameSync *sync);
