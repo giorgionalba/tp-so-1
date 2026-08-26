@@ -24,8 +24,25 @@
 #define COL_POSITION_WIDTH 8
 #define COL_STATE_WIDTH 4
 
-/* Espacio entre el marco del marcador y la primera columna de la tabla. */
+/*
+ * Separacion entre columnas de la tabla. Es el mismo espacio que llevan los
+ * formatos de draw_scoreboard_headings y draw_scoreboard_row entre un %*s y
+ * el siguiente: si cambia uno tiene que cambiar el otro, o el ancho minimo
+ * que se calcula abajo dejaria de coincidir con lo que se dibuja.
+ */
+#define COL_GAP 1
+
+/* Espacio entre el marco del marcador y el casillero de color. */
 #define SCOREBOARD_PAD 1
+
+/*
+ * Columnas donde arrancan el casillero de color y la tabla de datos. Estan
+ * aca y no escritas en cada mvwprintw porque las comparten los titulos y las
+ * filas de jugador: si no fueran exactamente la misma, los titulos dejarian
+ * de estar arriba de sus columnas.
+ */
+#define SCOREBOARD_SWATCH_COL (PANEL_BORDER + SCOREBOARD_PAD)
+#define SCOREBOARD_TABLE_COL (SCOREBOARD_SWATCH_COL + COL_SWATCH_WIDTH + COL_GAP)
 
 /* Filas del marcador que no son un jugador. */
 #define SCOREBOARD_HEADINGS_ROW PANEL_BORDER
@@ -208,10 +225,10 @@ void panel_draw_board(WINDOW *win, const GameState *state) {
 
 static void draw_scoreboard_headings(WINDOW *win) {
     attr_t style = ui_attr(UI_HEADING);
-    int col = PANEL_BORDER + SCOREBOARD_PAD + COL_SWATCH_WIDTH + 1;
 
     wattron(win, style);
-    mvwprintw(win, SCOREBOARD_HEADINGS_ROW, col, "%*s %-*s %*s %*s %*s %*s", COL_ID_WIDTH, "#",
+    mvwprintw(win, SCOREBOARD_HEADINGS_ROW, SCOREBOARD_TABLE_COL,
+              "%*s %-*s %*s %*s %*s %*s", COL_ID_WIDTH, "#",
               COL_NAME_WIDTH, "NOMBRE", COL_SCORE_WIDTH, "PTS", COL_MOVES_WIDTH, "VAL",
               COL_MOVES_WIDTH, "INV", COL_POSITION_WIDTH, "POS");
     wattroff(win, style);
@@ -231,7 +248,7 @@ static void draw_scoreboard_row(WINDOW *win, int row, unsigned char id, const Pl
      * jugador en el tablero: es lo que permite asociar una fila con un trazo. */
     attr_t swatch = player_trail_attr(id);
     wattron(win, swatch);
-    mvwprintw(win, row, PANEL_BORDER + SCOREBOARD_PAD, "%*s", COL_SWATCH_WIDTH, "");
+    mvwprintw(win, row, SCOREBOARD_SWATCH_COL, "%*s", COL_SWATCH_WIDTH, "");
     wattroff(win, swatch);
 
     /* Un jugador bloqueado ya no juega, asi que su fila se apaga en lugar de
@@ -248,7 +265,7 @@ static void draw_scoreboard_row(WINDOW *win, int row, unsigned char id, const Pl
      * PLAYER_NAME_LEN bytes sin terminador, un %s se seguiria de largo
      * leyendo los campos que vienen atras. */
     wattron(win, style);
-    mvwprintw(win, row, PANEL_BORDER + SCOREBOARD_PAD + COL_SWATCH_WIDTH + 1,
+    mvwprintw(win, row, SCOREBOARD_TABLE_COL,
               "%*u %-*.*s %*u %*u %*u %*s %-*s", COL_ID_WIDTH, id, COL_NAME_WIDTH, COL_NAME_WIDTH,
               player->name, COL_SCORE_WIDTH, player->score, COL_MOVES_WIDTH, player->valid_moves,
               COL_MOVES_WIDTH, player->invalid_moves, COL_POSITION_WIDTH, position, COL_STATE_WIDTH,
@@ -342,10 +359,12 @@ int board_panel_height(const GameState *state) {
 }
 
 int scoreboard_min_width(void) {
-    int columns = COL_SWATCH_WIDTH + 1 + COL_ID_WIDTH + 1 + COL_NAME_WIDTH + 1 + COL_SCORE_WIDTH +
-                  1 + COL_MOVES_WIDTH + 1 + COL_MOVES_WIDTH + 1 + COL_POSITION_WIDTH + 1 +
-                  COL_STATE_WIDTH;
-    return 2 * PANEL_BORDER + SCOREBOARD_PAD + columns;
+    /* Lo que mide la tabla propiamente dicha, sin el casillero de color: el
+     * marcador arranca donde arranca la tabla y termina en su borde derecho. */
+    int table = COL_ID_WIDTH + COL_GAP + COL_NAME_WIDTH + COL_GAP + COL_SCORE_WIDTH + COL_GAP +
+                COL_MOVES_WIDTH + COL_GAP + COL_MOVES_WIDTH + COL_GAP + COL_POSITION_WIDTH +
+                COL_GAP + COL_STATE_WIDTH;
+    return SCOREBOARD_TABLE_COL + table + PANEL_BORDER;
 }
 
 int scoreboard_min_height(const GameState *state) {
