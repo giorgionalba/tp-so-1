@@ -28,15 +28,20 @@
  *   +----------------+---------------------+
  *   | EN JUEGO          movimientos: 42    |  status
  *   +--------------------------------------+
+ *
+ * Van en un arreglo y no en campos con nombre porque casi todo lo que se
+ * les hace (borrarlas, volcarlas, liberarlas) es igual para las cuatro y
+ * sale en un loop; lo unico especifico de cada una es que se dibuja adentro.
  */
-typedef struct {
-    WINDOW *header;
-    WINDOW *board;
-    WINDOW *scoreboard;
-    WINDOW *status;
-} Panels;
+typedef enum {
+    PANEL_HEADER,
+    PANEL_BOARD,
+    PANEL_SCOREBOARD,
+    PANEL_STATUS,
+    PANEL_COUNT
+} PanelId;
 
-static Panels panels;
+static WINDOW *panels[PANEL_COUNT];
 
 /* Si ncurses esta activo. Con false, la vista no dibuja nada (ver screen_open). */
 static bool curses_active = false;
@@ -97,13 +102,19 @@ static bool create_panels(const GameState *state) {
 
     int board_w = board_panel_width(state);
 
-    panels.header = newwin(HEADER_HEIGHT, cols, 0, 0);
-    panels.board = newwin(board_panel_height(state), board_w, HEADER_HEIGHT, 0);
-    panels.scoreboard = newwin(scoreboard_min_height(state), cols - board_w, HEADER_HEIGHT, board_w);
-    panels.status = newwin(STATUS_HEIGHT, cols, rows - STATUS_HEIGHT, 0);
+    panels[PANEL_HEADER] = newwin(HEADER_HEIGHT, cols, 0, 0);
+    panels[PANEL_BOARD] = newwin(board_panel_height(state), board_w, HEADER_HEIGHT, 0);
+    panels[PANEL_SCOREBOARD] =
+        newwin(scoreboard_min_height(state), cols - board_w, HEADER_HEIGHT, board_w);
+    panels[PANEL_STATUS] = newwin(STATUS_HEIGHT, cols, rows - STATUS_HEIGHT, 0);
 
-    return panels.header != NULL && panels.board != NULL && panels.scoreboard != NULL &&
-           panels.status != NULL;
+    for (int id = 0; id < PANEL_COUNT; id++) {
+        if (panels[id] == NULL) {
+            return false;
+        }
+    }
+
+    return true;
 }
 
 int screen_open(const GameState *state) {
@@ -162,23 +173,21 @@ void screen_draw(const GameState *state) {
         return;
     }
 
-    werase(panels.header);
-    werase(panels.board);
-    werase(panels.scoreboard);
-    werase(panels.status);
+    for (int id = 0; id < PANEL_COUNT; id++) {
+        werase(panels[id]);
+    }
 
-    panel_draw_header(panels.header);
-    panel_draw_board(panels.board, state);
-    panel_draw_scoreboard(panels.scoreboard, state);
-    panel_draw_status(panels.status, state, interactive);
+    panel_draw_header(panels[PANEL_HEADER]);
+    panel_draw_board(panels[PANEL_BOARD], state);
+    panel_draw_scoreboard(panels[PANEL_SCOREBOARD], state);
+    panel_draw_status(panels[PANEL_STATUS], state, interactive);
 
     /* Los cuatro paneles se acumulan y recien despues se vuelcan a la
      * pantalla, para que el frame aparezca completo de una sola vez y no
      * panel por panel. */
-    wnoutrefresh(panels.header);
-    wnoutrefresh(panels.board);
-    wnoutrefresh(panels.scoreboard);
-    wnoutrefresh(panels.status);
+    for (int id = 0; id < PANEL_COUNT; id++) {
+        wnoutrefresh(panels[id]);
+    }
     doupdate();
 }
 
@@ -194,22 +203,18 @@ void screen_wait_for_key(void) {
     getch();
 }
 
-/* Libera una ventana si llego a crearse (create_panels puede fallar a medias). */
-static void destroy_panel(WINDOW *win) {
-    if (win != NULL) {
-        delwin(win);
-    }
-}
-
 void screen_close(void) {
     if (!curses_active) {
         return;
     }
 
-    destroy_panel(panels.header);
-    destroy_panel(panels.board);
-    destroy_panel(panels.scoreboard);
-    destroy_panel(panels.status);
+    /* El NULL se chequea porque create_panels puede haber fallado a medias. */
+    for (int id = 0; id < PANEL_COUNT; id++) {
+        if (panels[id] != NULL) {
+            delwin(panels[id]);
+            panels[id] = NULL;
+        }
+    }
     endwin();
     curses_active = false;
 }

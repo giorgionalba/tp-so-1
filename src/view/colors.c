@@ -80,38 +80,38 @@ static const UiStyle UI_STYLES[UI_ELEMENT_COUNT] = {
 #define PAIR_LABEL_BASE (PAIR_HEAD_BASE + MAX_PLAYERS)
 #define PAIR_UI_BASE (PAIR_LABEL_BASE + MAX_PLAYERS)
 
+/*
+ * Unico estado que sobrevive a colors_init: es lo que consultan los getters
+ * para decidir entre un par de color y su equivalente monocromo. La paleta y
+ * el fondo elegidos no hacen falta despues, porque de ahi en mas todo se
+ * referencia por numero de par.
+ */
 static bool colors_available = false;
 
 /*
- * Color de fondo con el que se registran los pares que solo pintan letra.
- * Es -1 (el fondo propio de la terminal) cuando use_default_colors() lo
- * habilita, para no imponer un fondo negro sobre un tema claro.
+ * Registra los pares de cada jugador con la paleta que corresponda a la
+ * terminal. `background` es el fondo de los pares que solo pintan letra.
  */
-static short default_background = COLOR_BLACK;
-
-/* Paleta de jugadores que corresponde a la terminal actual. */
-static const PlayerColors *player_palette = PALETTE_BASIC;
-
-static void register_player_pairs(void) {
+static void register_player_pairs(const PlayerColors *palette, short background) {
     for (short id = 0; id < MAX_PLAYERS; id++) {
         /* El rastro y la cabeza pintan el fondo de la celda: es lo que hace
          * que dos celdas contiguas queden pegadas y un recorrido se lea como
          * un trazo continuo, sin huecos ni siquiera en diagonal. La letra va
          * en negro porque encima solo se escribe el numero del jugador. */
-        init_pair(PAIR_TRAIL_BASE + id, COLOR_BLACK, player_palette[id].trail);
-        init_pair(PAIR_HEAD_BASE + id, COLOR_BLACK, player_palette[id].head);
+        init_pair(PAIR_TRAIL_BASE + id, COLOR_BLACK, palette[id].trail);
+        init_pair(PAIR_HEAD_BASE + id, COLOR_BLACK, palette[id].head);
 
         /* Sobre texto se usa el tono intenso: el apagado queda demasiado
          * oscuro para leerse comodo. Es el mismo color, asi que la fila del
          * marcador se sigue asociando con el trazo del tablero. */
-        init_pair(PAIR_LABEL_BASE + id, player_palette[id].head, default_background);
+        init_pair(PAIR_LABEL_BASE + id, palette[id].head, background);
     }
 }
 
-static void register_ui_pairs(bool extended) {
+static void register_ui_pairs(bool extended, short background) {
     for (short element = 0; element < UI_ELEMENT_COUNT; element++) {
         short color = extended ? UI_STYLES[element].extended : UI_STYLES[element].basic;
-        init_pair(PAIR_UI_BASE + element, color, default_background);
+        init_pair(PAIR_UI_BASE + element, color, background);
     }
 }
 
@@ -123,17 +123,15 @@ void colors_init(void) {
 
     start_color();
 
-    /* Con esto el -1 pasa a significar "el color que ya tenia la terminal".
-     * Si no esta soportado se cae a negro, que es el fondo por defecto. */
-    if (use_default_colors() == OK) {
-        default_background = -1;
-    }
+    /* Con use_default_colors() el -1 pasa a significar "el color que ya tenia
+     * la terminal", para no imponer un fondo negro sobre un tema claro. Si no
+     * esta soportado se cae a negro, que es el fondo por defecto. */
+    short background = use_default_colors() == OK ? -1 : COLOR_BLACK;
 
     bool extended = COLORS >= EXTENDED_PALETTE_COLORS;
-    player_palette = extended ? PALETTE_EXTENDED : PALETTE_BASIC;
 
-    register_player_pairs();
-    register_ui_pairs(extended);
+    register_player_pairs(extended ? PALETTE_EXTENDED : PALETTE_BASIC, background);
+    register_ui_pairs(extended, background);
 }
 
 attr_t ui_attr(UiElement element) {

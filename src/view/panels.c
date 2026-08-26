@@ -77,28 +77,36 @@ static void draw_frame_title(WINDOW *win, const char *title) {
     wattroff(win, style);
 }
 
-/* Escribe un texto centrado en la fila util de una barra. */
-static void draw_bar_text_centered(WINDOW *win, attr_t style, const char *text) {
-    int col = (getmaxx(win) - (int)strlen(text)) / 2;
+/* Donde se ubica un texto dentro de la unica fila util de una barra. */
+typedef enum { BAR_LEFT, BAR_CENTER, BAR_RIGHT } BarAlign;
+
+/*
+ * Escribe un texto en una barra con la alineacion pedida. La columna nunca
+ * baja de PANEL_BORDER: un texto mas ancho que la barra se recorta contra el
+ * borde derecho en vez de arrancar encima del marco (o, peor, en una columna
+ * negativa, donde ncurses no dibujaria nada y el texto desapareceria sin
+ * explicacion).
+ */
+static void draw_bar_text(WINDOW *win, BarAlign align, attr_t style, const char *text) {
+    int width = getmaxx(win);
+    int len = (int)strlen(text);
+    int col;
+
+    switch (align) {
+    case BAR_CENTER:
+        col = (width - len) / 2;
+        break;
+    case BAR_RIGHT:
+        col = width - len - PANEL_TITLE_COL;
+        break;
+    default:
+        col = PANEL_TITLE_COL;
+        break;
+    }
+
     if (col < PANEL_BORDER) {
         col = PANEL_BORDER;
     }
-
-    wattron(win, style);
-    mvwprintw(win, BAR_TEXT_ROW, col, "%s", text);
-    wattroff(win, style);
-}
-
-/* Escribe un texto pegado al borde izquierdo de una barra. */
-static void draw_bar_text_left(WINDOW *win, attr_t style, const char *text) {
-    wattron(win, style);
-    mvwprintw(win, BAR_TEXT_ROW, PANEL_TITLE_COL, "%s", text);
-    wattroff(win, style);
-}
-
-/* Escribe un texto pegado al borde derecho de una barra. */
-static void draw_bar_text_right(WINDOW *win, attr_t style, const char *text) {
-    int col = getmaxx(win) - (int)strlen(text) - PANEL_TITLE_COL;
 
     wattron(win, style);
     mvwprintw(win, BAR_TEXT_ROW, col, "%s", text);
@@ -155,7 +163,7 @@ static void rank_players(const GameState *state, unsigned char count, unsigned c
 
 void panel_draw_header(WINDOW *win) {
     draw_frame(win);
-    draw_bar_text_centered(win, ui_attr(UI_TITLE), GAME_TITLE);
+    draw_bar_text(win, BAR_CENTER, ui_attr(UI_TITLE), GAME_TITLE);
 }
 
 /*
@@ -333,20 +341,20 @@ void panel_draw_status(WINDOW *win, const GameState *state, bool show_exit_hint)
     draw_frame(win);
 
     if (!state->game_over) {
-        draw_bar_text_left(win, ui_attr(UI_HEADING), state->paused ? "EN PAUSA" : "EN JUEGO");
+        draw_bar_text(win, BAR_LEFT, ui_attr(UI_HEADING), state->paused ? "EN PAUSA" : "EN JUEGO");
 
         snprintf(text, sizeof(text), "movimientos: %u", total_moves(state));
-        draw_bar_text_centered(win, ui_attr(UI_HINT), text);
+        draw_bar_text(win, BAR_CENTER, ui_attr(UI_HINT), text);
         return;
     }
 
-    draw_bar_text_left(win, ui_attr(UI_ALERT), "TERMINADO");
+    draw_bar_text(win, BAR_LEFT, ui_attr(UI_ALERT), "TERMINADO");
 
     format_outcome(state, text, sizeof(text));
-    draw_bar_text_centered(win, ui_attr(UI_WINNER), text);
+    draw_bar_text(win, BAR_CENTER, ui_attr(UI_WINNER), text);
 
     if (show_exit_hint) {
-        draw_bar_text_right(win, ui_attr(UI_HINT), EXIT_HINT);
+        draw_bar_text(win, BAR_RIGHT, ui_attr(UI_HINT), EXIT_HINT);
     }
 }
 
