@@ -269,6 +269,21 @@ static int service_ready_players(GameState *state, GameSync *sync, PlayerPipe pi
 }
 
 /*
+ * Notifica a la vista el estado inicial, antes de procesar el primer
+ * movimiento, para que el tablero recien generado se vea intacto: sin
+ * esto el primer frame que recibe ya tiene una celda comida y un jugador
+ * corrido de su posicion de partida. No hace falta tomar el lock de
+ * escritor porque todavia no se atendio a ningun jugador, con lo cual
+ * nadie mas escribe el estado. No hace nada si no hay vista configurada.
+ */
+static int notify_initial_state(GameSync *sync, unsigned int delay_ms, bool has_view) {
+    if (!has_view) {
+        return 0;
+    }
+    return view_sync(sync, delay_ms);
+}
+
+/*
  * Notifica a la vista el estado final (game_over ya en true) para que
  * imprima y termine su propio loop (ver view/loop.c). No hace nada si no
  * hay vista configurada.
@@ -343,6 +358,12 @@ int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned
         return -1;
     }
     deadline = timespec_add_sec(deadline, timeout_sec);
+
+    /* Va despues de fijar el deadline: view_sync incluye el delay, y
+     * correrlo antes se comeria parte del timeout de inactividad. */
+    if (notify_initial_state(sync, delay_ms, has_view) == -1) {
+        return -1;
+    }
 
     for (;;) {
         /* Que esperar esta vuelta se decide ANTES de la seccion critica
