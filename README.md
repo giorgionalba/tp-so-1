@@ -8,11 +8,6 @@ binarios en C que se coordinan vía memoria compartida, semáforos POSIX y pipes
   master lo notifica.
 - **player** (`bin/player`): proceso que decide y envía movimientos sobre el tablero.
 
-La consigna completa está en `spec/TP 1 ChompChamps.pdf` y el binario `spec/ChompChamps` es el
-master de referencia de la cátedra (ver [Referencias](#referencias)). Ninguno de los dos se
-versiona en este repo (`spec/*` está en `.gitignore`); hay que colocarlos ahí a mano si se los
-necesita.
-
 ## Compilación
 
 ```
@@ -109,6 +104,38 @@ src/player/       logica especifica del jugador
 El detalle de convenciones de código y de nombres ya vive en [CLAUDE.md](CLAUDE.md); acá se
 documentan las decisiones de diseño puntuales de este TP.
 
+**Comunicación entre procesos.** El master es el único que crea y escribe los recursos
+compartidos (las dos memorias y los semáforos); la vista es de solo lectura y cada jugador lee el
+estado bajo el protocolo lector-escritor descrito más abajo. Vista de conjunto, antes de entrar en
+el detalle de cada protocolo:
+
+```mermaid
+flowchart TB
+    M(["master"])
+    V(["view"])
+    P0(["player 0"])
+    P1(["player 1..8"])
+
+    STATE["/game_state<br/>GameState: tablero + jugadores<br/>+ game_over / paused"]
+    SYNC["/game_sync<br/>GameSync: semaforos"]
+
+    M -->|"crea y escribe<br/>(unico escritor)"| STATE
+    M -->|"crea + sync_init()"| SYNC
+    V -->|"lee (solo lectura)"| STATE
+    P0 -->|"lee bajo<br/>state_read_lock"| STATE
+    P1 -->|"lee bajo<br/>state_read_lock"| STATE
+
+    P0 -->|"pipe anonimo<br/>write(move)"| M
+    P1 -->|"pipe anonimo<br/>write(move)"| M
+
+    M -.->|"view_notify / view_done"| V
+    M -.->|"player_turn[0]"| P0
+    M -.->|"player_turn[1..8]"| P1
+```
+
+Las líneas punteadas son semáforos (señalización pura, sin datos); las sólidas son memoria
+compartida o pipes, que sí llevan datos.
+
 **Movimientos.** Un movimiento es un `unsigned char` en `[0, 7]`: dirección `0` es "arriba" y las
 siguientes avanzan en sentido horario (`MOVE_DX`/`MOVE_DY` en `include/chompchamps.h`).
 
@@ -155,35 +182,112 @@ secas cae a la paleta de 8 colores y se repiten a partir del séptimo jugador.
   orquesta esa atención, vía `pselect` sobre los pipes), solo evita que un jugador inunde su propio
   pipe con más de un pedido pendiente.
 
+A continuación, estos dos protocolos como diagramas de secuencia. Primero, el ciclo master-vista
+(se repite en cada cambio de estado, incluyendo el frame inicial y el final):
+
+```mermaid
+sequenceDiagram
+    participant M as "master"
+    participant V as "view"
+
+    Note over M,V: se repite en cada cambio de estado
+    M->>M: state_writer_lock() / modifica GameState / state_writer_unlock()
+    M->>V: sem_post(view_notify)
+    activate M
+    Note over M: sem_wait(view_done) -- bloqueado
+    V->>V: sem_wait(view_notify) retorna
+    V->>V: screen_draw(state)
+    V->>M: sem_post(view_done)
+    deactivate M
+    M->>M: nanosleep(delay_ms)
+```
+
+Y una solicitud de movimiento de un jugador, de punta a punta:
+
+```mermaid
+sequenceDiagram
+    participant P as "player id"
+    participant Sy as "GameSync"
+    participant M as "master"
+
+    P->>Sy: sem_wait(player_turn[id])
+    Note right of P: bloqueado hasta que el master<br/>libere su turno anterior
+    P->>Sy: state_read_lock()
+    Note over Sy: lector: writer_mutex -> readers_count++<br/>(el 1er lector toma state_mutex) -> libera writer_mutex
+    P->>P: strategy_decide_move(state)
+    P->>Sy: state_read_unlock()
+    P->>M: write(stdout, move) -- pipe anonimo
+    M->>M: pselect() detecta el pipe listo / read(move)
+    M->>Sy: state_writer_lock()
+    Note over Sy: escritor: writer_mutex + state_mutex<br/>(prioridad sobre lectores nuevos, evita su inanicion)
+    M->>M: board_apply_move() + board_update_blocked_players()
+    M->>Sy: state_writer_unlock()
+    M->>Sy: sem_post(player_turn[id])
+    Note left of M: recien aca el jugador puede<br/>mandar su proxima solicitud
+```
+
 **Comunicación jugador → master.** Cada jugador tiene un pipe anónimo propio; el extremo de
 escritura se redirige a su `stdout` (`dup2`) antes del `exec`, así que un jugador manda sus
 movimientos escribiéndolos por `stdout` sin necesidad de conocer el descriptor del pipe. El master
 conserva solo el extremo de lectura de cada pipe y usa `pselect` sobre todos ellos para atender
 solicitudes sin espera activa.
 
+**Señales (`SIGTERM` / `SIGUSR1`).** Se manejan con el mecanismo tradicional (`sigaction`, sin
+`SA_RESTART`) y quedan desbloqueadas todo el tiempo salvo en la breve sección crítica que rodea a
+cada `pselect` (bloquear → chequear flags → `pselect` con la máscara vieja → desbloquear), la única
+ventana donde se podría perder una señal que llega justo antes de dormirse. `SIGTERM` termina el
+juego (mismo cierre que un timeout o que "todos bloqueados"). `SIGUSR1` alterna pausa/reanudación:
+en pausa no se procesan movimientos, no se actualiza el estado ni avanza el timeout —al reanudar,
+el timeout continúa exactamente donde se pausó, sumando la duración de la pausa al deadline en vez
+de reiniciarlo—. Las señales estándar no se encolan: dos `SIGUSR1` enviadas casi en simultáneo
+pueden coalescer en una sola entrega (limitación inherente del mecanismo, no de esta
+implementación).
+
+```mermaid
+stateDiagram-v2
+    [*] --> Jugando
+    Jugando --> Pausado: SIGUSR1
+    Pausado --> Jugando: SIGUSR1
+    Jugando --> Terminado: SIGTERM / timeout / todos bloqueados
+    Pausado --> Terminado: SIGTERM
+    Terminado --> [*]
+
+    note right of Pausado
+        no se procesan movimientos
+        no avanza el timeout
+        pselect se bloquea sin timeout,
+        solo lo despierta una senal
+    end note
+```
+
 **Parseo de argumentos.** `parse_ushort`/`parse_uint` (en `src/shared/args.c`) son la base común
 para toda opción numérica de `master`, `view` y `player`; validan explícitamente que no haya signo,
 basura al final del string ni overflow (algo que `strtoul` sola no garantiza).
 
-## Estado actual / limitaciones
+## Bonus
 
-Este repo está en desarrollo activo y **todavía no implementa un juego completo de punta a punta**:
+No se implementó bonus en esta entrega: el repo cubre la funcionalidad mandatoria completa, sin
+una rama de bonus aparte.
 
-- El master arma el tablero, crea la memoria compartida, hace spawn de jugadores y de la vista, y
-  deja lista toda la infraestructura de sincronización, pero el loop principal de juego (atención
-  round-robin de solicitudes de movimiento vía `pselect`, manejo de `SIGTERM`/`SIGUSR1`, timeout de
-  inactividad, espera final de los hijos) todavía no está implementado (ver el `TODO` en
-  `src/master/main.c`); el master arranca, spawnea todo y cierra el juego enseguida sin procesar
-  movimientos.
-- El proceso `player` todavía no envía movimientos: se conecta a ambas memorias compartidas y
-  termina sin leer el tablero ni escribir nada por `stdout`. El protocolo de lectura del estado
-  para el jugador (lector dentro del esquema lector-escritor) está en desarrollo en una rama aparte
-  todavía no mergeada.
-- La vista sí está completa: implementa el loop `view_notify` → imprimir → `view_done` hasta que el
-  estado indica `game_over`.
+## Limitaciones
 
-En consecuencia, correr `bin/master -p bin/player` hoy termina el juego casi inmediatamente sin
-que se jueguen turnos.
+- El jugador automático (`strategy_decide_move` en `src/player/strategy.c`) usa una heurística
+  greedy simple: se mueve a la celda libre adyacente de mayor recompensa y, ante empate, a la
+  primera en sentido horario. No es necesariamente óptima —el enunciado no lo exige, solo pide que
+  el jugador decida de forma automática y determinística— pero evita mandar solicitudes inválidas
+  cuando hay alguna opción válida disponible.
+- La vista necesita una terminal real de al menos `ancho * 2 + 51` columnas por `alto + 8` filas
+  (ver la sección de Vista más arriba); si no entra, avisa cuánto le falta en vez de dibujar un
+  tablero cortado. Sin terminal (`stdout` redirigido) sigue respetando el protocolo con el master,
+  simplemente no dibuja nada.
+- Máximo 9 jugadores por partida (`MAX_PLAYERS`), tal como fija el enunciado.
+- Los chequeos de consistencia de protocolo que hace el master de referencia (los mensajes tipo
+  "View must sem_post(B)") no están replicados en nuestro master: el enunciado aclara
+  explícitamente que no es necesario implementarlos.
+- No se corrió PVS-Studio: no está disponible en la imagen `agodio/itba-so-multiarch:3.1` ni se
+  cuenta con licencia para correrlo aparte. Sí se corrió Valgrind (`--leak-check=full
+  --show-leak-kinds=all --track-fds=yes --trace-children=yes`) sobre los tres binarios dentro del
+  contenedor de la cátedra, sin errores.
 
 ## Problemas encontrados y soluciones
 
@@ -195,7 +299,10 @@ que se jueguen turnos.
   padre cierra `write_fd` apenas hace el `fork` de cada jugador. Por la misma razón, el hijo cierra
   también los extremos (lectura y escritura) de los pipes del resto de los jugadores antes del
   `exec`: si no, el master tampoco podría detectar la salida de esos otros jugadores mientras este
-  proceso siga vivo.
+  proceso siga vivo. Por el mismo motivo, el hijo de la vista (`view_spawn`) también cierra todos
+  los pipes de los jugadores antes de su propio `exec`: al principio no lo hacía, y la vista se
+  quedaba con descriptores heredados sin usar, algo que `valgrind --track-fds=yes` reporta como
+  error.
 - **Inicialización parcial de recursos multi-paso.** `shm_create_state`/`shm_create_sync`,
   `sync_init`, `pipes_create` y `players_spawn` pueden fallar a mitad de camino (por ejemplo, el
   tercer semáforo de nueve no se pudo inicializar). En todos los casos se hace rollback explícito
@@ -212,7 +319,6 @@ que se jueguen turnos.
 
 ## Referencias
 
-- Enunciado completo: `spec/TP 1 ChompChamps.pdf` (no versionado, agregar manualmente).
 - Master de referencia de la cátedra: `spec/ChompChamps` (no versionado). Ante una discrepancia
   entre el enunciado y ese binario, prevalece el binario, salvo error reconocido por la cátedra.
 - Convenciones de código y de git de este repo: [CLAUDE.md](CLAUDE.md).

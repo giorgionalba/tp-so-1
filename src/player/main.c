@@ -1,6 +1,6 @@
 #include "args.h"
 #include "chompchamps.h"
-#include "loop.h"
+#include "player_loop.h"
 #include "shm.h"
 
 #include <stdio.h>

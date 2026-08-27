@@ -72,7 +72,8 @@ int main(int argc, char *argv[]) {
 
     pid_t view_pid = NO_VIEW_PID;
     if (config.view_path != NULL &&
-        view_spawn(config.view_path, state->width, state->height, &view_pid) == -1) {
+        view_spawn(config.view_path, state->width, state->height, pipes, state->player_count, &view_pid) ==
+            -1) {
         perror("view_spawn");
         players_kill_all(state, state->player_count);
         pipes_close_all(pipes, state->player_count);
