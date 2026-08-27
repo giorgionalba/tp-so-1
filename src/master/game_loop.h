@@ -2,7 +2,7 @@
 #define GAME_LOOP_H
 
 #include "chompchamps.h"
-#include "pipes.h"
+#include "children/pipes.h"
 
 #include <stdbool.h>
 
