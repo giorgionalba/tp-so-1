@@ -65,7 +65,7 @@ bool board_apply_move(GameState *state, unsigned char id, unsigned char dir);
  * game_loop.c): un movimiento puede dejar sin salida tanto a quien lo
  * hizo como a otro jugador cuya ultima celda libre alrededor acaba de
  * capturarse. No hace falta esperar a que cada jugador lo note por su
- * cuenta en su propio turno (ver player/loop.c) para que el master sepa
+ * cuenta en su propio turno (ver player/player_loop.c) para que el master sepa
  * que ya no puede moverse.
  *
  * Nota: esto es distinto de que el proceso del jugador haya terminado

@@ -1,7 +1,7 @@
 #include "args.h"
 #include "chompchamps.h"
-#include "loop.h"
 #include "screen.h"
+#include "view_loop.h"
 #include "shm.h"
 
 #include <stdio.h>

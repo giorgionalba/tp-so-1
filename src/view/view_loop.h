@@ -1,5 +1,5 @@
-#ifndef LOOP_H
-#define LOOP_H
+#ifndef VIEW_LOOP_H
+#define VIEW_LOOP_H
 
 #include "chompchamps.h"
 
