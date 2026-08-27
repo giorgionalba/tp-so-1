@@ -94,11 +94,12 @@ no hace falta invocarlos a mano salvo para debuggear.
 ## Arquitectura y decisiones de diseño
 
 ```
-include/          structs compartidas (GameState, GameSync) y constantes globales
-src/shared/       codigo comun a los 3 binarios (memoria compartida, sincronizacion, parseo de args)
-src/master/       logica especifica del master
-src/view/         logica especifica de la vista
-src/player/       logica especifica del jugador
+include/                structs compartidas (GameState, GameSync) y constantes globales
+src/shared/             codigo comun a los 3 binarios (memoria compartida, sincronizacion, parseo de args)
+src/master/             logica especifica del master
+src/master/children/    spawn, pipes y espera final de los procesos hijos (jugadores y vista)
+src/view/               logica especifica de la vista
+src/player/             logica especifica del jugador
 ```
 
 El detalle de convenciones de código y de nombres ya vive en [CLAUDE.md](CLAUDE.md); acá se

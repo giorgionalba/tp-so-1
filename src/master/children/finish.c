@@ -1,6 +1,6 @@
 #include "finish.h"
 
-#include "player_turn.h"
+#include "../player_turn.h"
 #include "view.h"
 
 #include <errno.h>

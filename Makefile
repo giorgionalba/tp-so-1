@@ -12,7 +12,7 @@ BIN_DIR := bin
 OBJ_DIR := obj
 
 SHARED_SRC := $(wildcard src/shared/*.c)
-MASTER_SRC := $(wildcard src/master/*.c) $(SHARED_SRC)
+MASTER_SRC := $(wildcard src/master/*.c src/master/children/*.c) $(SHARED_SRC)
 VIEW_SRC   := $(wildcard src/view/*.c)   $(SHARED_SRC)
 PLAYER_SRC := $(wildcard src/player/*.c) $(SHARED_SRC)
 
