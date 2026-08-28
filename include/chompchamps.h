@@ -10,7 +10,6 @@
 #define PLAYER_NAME_LEN 16
 #define NUM_DIRECTIONS 8
 
-/* Rango de recompensa de una celda libre del tablero (ver GameState.board). */
 #define CELL_REWARD_MIN 1
 #define CELL_REWARD_MAX 9
 
