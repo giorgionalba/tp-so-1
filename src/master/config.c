@@ -24,11 +24,6 @@ static void print_usage(const char *prog) {
             MAX_PLAYERS);
 }
 
-/*
- * Parsea un valor unsigned short (usado para -w y -h) delegando el parseo
- * base a parse_ushort de shared/args.c, y ademas valida que respete el
- * minimo indicado.
- */
 static int parse_ushort_min(const char *opt, const char *str, unsigned short min,
                              unsigned short *out) {
     unsigned short value;
@@ -44,7 +39,6 @@ static int parse_ushort_min(const char *opt, const char *str, unsigned short min
     return 0;
 }
 
-/* Parsea -d/-t/-s delegando a parse_uint de shared/args.c. */
 static int parse_uint_opt(const char *opt, const char *str, unsigned int *out) {
     if (parse_uint(str, out) == -1) {
         fprintf(stderr, "Valor invalido para %s: '%s'\n", opt, str);
@@ -53,11 +47,6 @@ static int parse_uint_opt(const char *opt, const char *str, unsigned int *out) {
     return 0;
 }
 
-/*
- * Consume argv[i..] como rutas de jugadores mientras no empiecen con '-',
- * hasta encontrar otra opcion, el final de argv, o alcanzar MAX_PLAYERS.
- * Devuelve el indice del primer argumento no consumido, o -1 en error.
- */
 static int parse_players(int argc, char *argv[], int i, MasterConfig *config) {
     config->player_count = 0;
     while (i < argc && argv[i][0] != '-') {

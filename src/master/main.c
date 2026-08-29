@@ -98,10 +98,6 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    /* Un error aca no saltea la liberacion de recursos: los hijos ya
-     * terminaron o estan terminando, y dejar la memoria compartida y los
-     * semaforos colgados obligaria a limpiarlos a mano antes de la
-     * proxima partida. */
     int finish_result = finish_wait_children(state, sync, pipes, view_pid, state->player_count);
     if (finish_result == -1) {
         perror("finish_wait_children");

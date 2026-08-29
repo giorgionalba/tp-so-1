@@ -2,15 +2,6 @@
 
 #include <stdlib.h>
 
-/*
- * Busca, entre 1 y player_count columnas de sectores, la cantidad de
- * columnas que hace que cada sector (width/cols x height/rows) se
- * acerque mas a ser cuadrado. Ante un empate se queda con la primera
- * encontrada (menor cantidad de columnas), asi el resultado es
- * determinístico.
- *
- * player_count debe ser >= 1 (el caller lo garantiza).
- */
 static unsigned char best_sector_columns(unsigned short width, unsigned short height,
                                           unsigned char player_count) {
     unsigned char best_cols = 1;
@@ -65,12 +56,6 @@ void board_place_players(GameState *state, unsigned char player_count) {
     }
 }
 
-/*
- * Indica si (x, y) es un destino valido para moverse: cae dentro del
- * tablero y su celda no esta capturada todavia. Coordenadas fuera de
- * rango se reciben como int (no unsigned short) a proposito, ya que
- * player->x + MOVE_DX[dir] puede dar negativo.
- */
 static bool cell_is_capturable(const GameState *state, int x, int y) {
     if (x < 0 || x >= state->width || y < 0 || y >= state->height) {
         return false;
@@ -104,11 +89,6 @@ bool board_apply_move(GameState *state, unsigned char id, unsigned char dir) {
     return valid;
 }
 
-/*
- * Indica si el jugador `id` tiene al menos una celda adyacente
- * capturable (ver cell_is_capturable), es decir, si le queda alguna
- * movida valida.
- */
 static bool player_has_valid_move(const GameState *state, unsigned char id) {
     const Player *player = &state->players[id];
 
