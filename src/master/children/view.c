@@ -4,20 +4,10 @@
 #include <stdlib.h>
 #include <unistd.h>
 
-/* Digitos maximos de un unsigned short (65535) + '\0'. */
 #define WIDTH_HEIGHT_STR_LEN 6
 
-/*
- * Codigo que corre en el hijo tras el fork: hace exec del binario de la
- * vista. No retorna: en exito reemplaza la imagen del proceso; en error,
- * termina el proceso con _exit (no exit, para no re-flushear los
- * buffers de stdio heredados del padre).
- */
 static _Noreturn void view_child_exec(const char *view_path, unsigned short width, unsigned short height,
                                        PlayerPipe pipes[], unsigned char player_count) {
-    /* Ver el comentario de view_spawn en view.h: la vista no necesita
-     * ninguno de estos descriptores, asi que se cierran antes del execv
-     * igual que ya hace cada jugador con los pipes del resto. */
     pipes_close_all(pipes, player_count);
 
     char width_str[WIDTH_HEIGHT_STR_LEN];

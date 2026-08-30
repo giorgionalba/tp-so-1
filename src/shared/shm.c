@@ -28,7 +28,7 @@ static int shm_map(const char *name, size_t size, int open_flags, mode_t mode, i
 
     void *addr = mmap(NULL, size, prot, MAP_SHARED, fd, 0);
     int saved_errno = errno;
-    close(fd); 
+    close(fd);
     if (addr == MAP_FAILED) {
         if (create) {
             shm_unlink(name);

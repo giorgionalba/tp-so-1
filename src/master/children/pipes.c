@@ -3,7 +3,6 @@
 #include <errno.h>
 #include <unistd.h>
 
-/* Cierra un descriptor si esta abierto (>=0) y lo deja marcado como cerrado. */
 static void close_fd(int *fd) {
     if (*fd >= 0) {
         close(*fd);

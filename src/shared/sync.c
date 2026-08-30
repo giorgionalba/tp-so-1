@@ -72,7 +72,6 @@ void sync_destroy(GameSync *sync) {
 }
 
 int state_read_lock(GameSync *sync) {
-
     if (sem_wait_retry(&sync->writer_mutex) == -1) {
         return -1;
     }
@@ -84,7 +83,7 @@ int state_read_lock(GameSync *sync) {
     }
 
     sync->readers_count++;
-   
+
     if (sync->readers_count == 1 && sem_wait_retry(&sync->state_mutex) == -1) {
         int saved_errno = errno;
         sync->readers_count--;
@@ -105,7 +104,7 @@ int state_read_lock(GameSync *sync) {
 
     if (sem_post(&sync->writer_mutex) == -1) {
         int saved_errno = errno;
-        
+
         if (sem_wait_retry(&sync->readers_count_mutex) == 0) {
             sync->readers_count--;
             if (sync->readers_count == 0) {
@@ -125,7 +124,7 @@ int state_read_unlock(GameSync *sync) {
     }
 
     sync->readers_count--;
-    
+
     int result = (sync->readers_count == 0) ? sem_post(&sync->state_mutex) : 0;
 
     if (sem_post(&sync->readers_count_mutex) == -1) {
@@ -138,7 +137,6 @@ int state_read_unlock(GameSync *sync) {
 }
 
 int state_writer_lock(GameSync *sync) {
- 
     if (sem_wait_retry(&sync->writer_mutex) == -1) {
         return -1;
     }
@@ -153,7 +151,6 @@ int state_writer_lock(GameSync *sync) {
 }
 
 int state_writer_unlock(GameSync *sync) {
-   
     int result = 0;
     if (sem_post(&sync->state_mutex) == -1) {
         result = -1;

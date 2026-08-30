@@ -8,18 +8,9 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-/* Digitos maximos de un unsigned short (65535) + '\0'. */
 #define WIDTH_HEIGHT_STR_LEN 6
-/* Digitos maximos de un unsigned char (255) + '\0'. */
 #define PLAYER_ID_STR_LEN 4
 
-/*
- * Devuelve un puntero al nombre de archivo al final de `path`, sin el
- * directorio (ej. "bin/jugador_greedy" -> "jugador_greedy"). No usa
- * basename(3) porque su version POSIX (<libgen.h>) puede modificar el
- * string de entrada, y path viene de config.player_paths (apunta a argv,
- * no se debe mutar).
- */
 static const char *path_basename(const char *path) {
     const char *slash = strrchr(path, '/');
     return slash != NULL ? slash + 1 : path;
@@ -37,26 +28,13 @@ void players_init_names(GameState *state, const char *player_paths[], unsigned c
     }
 }
 
-/*
- * Codigo que corre en el hijo tras el fork: redirige su pipe a stdout,
- * cierra los descriptores heredados que no le corresponden y hace exec
- * del binario del jugador. No retorna: en exito reemplaza la imagen del
- * proceso; en error, termina el proceso con _exit (no exit, para no
- * re-flushear los buffers de stdio heredados del padre).
- */
 static _Noreturn void player_child_exec(const char *path, unsigned short width, unsigned short height,
                                          unsigned char id, PlayerPipe pipes[], unsigned char player_count) {
     if (dup2(pipes[id].write_fd, STDOUT_FILENO) == -1) {
         perror("dup2");
         _exit(EXIT_FAILURE);
     }
-    /*
-     * Cierra ambos extremos de todos los pipes (los propios ya
-     * duplicados a stdout y los del resto). Reusa pipes_close_all en vez
-     * de un loop propio porque ya maneja de forma segura los descriptores
-     * que el padre puso en -1 tras spawnear jugadores anteriores (los
-     * hereda el hijo via fork), algo que un close() crudo no contempla.
-     */
+
     pipes_close_all(pipes, player_count);
 
     char width_str[WIDTH_HEIGHT_STR_LEN];
