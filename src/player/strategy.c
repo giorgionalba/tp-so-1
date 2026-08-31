@@ -13,8 +13,6 @@ bool strategy_decide_move(const GameState *state, unsigned char id, unsigned cha
             continue;
         }
 
-        /* Celdas con valor < CELL_REWARD_MIN (<=0) estan capturadas, no
-         * son un destino valido. */
         signed char cell = state->board[(size_t)y * state->width + x];
         if (cell < CELL_REWARD_MIN) {
             continue;
