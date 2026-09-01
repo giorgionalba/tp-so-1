@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #define FALLBACK_TERM "xterm-256color"
+#define COLOR_256_MARKER "256color"
 
 typedef enum {
     PANEL_HEADER,
@@ -27,10 +28,14 @@ static bool interactive = false;
 static int required_rows = 0;
 static int required_cols = 0;
 
-static void ensure_term_is_set(void) {
+/* La paleta de jugadores necesita 256 colores. Docker deja TERM=xterm, que
+ * declara solo 8, aunque el terminal de afuera soporte 256: con eso la vista
+ * terminaria dibujando todos los jugadores iguales. Si la TERM no es de 256
+ * colores se usa una que si lo sea. */
+static void ensure_term_supports_palette(void) {
     const char *term = getenv("TERM");
 
-    if (term == NULL || term[0] == '\0' || strcmp(term, "unknown") == 0) {
+    if (term == NULL || strstr(term, COLOR_256_MARKER) == NULL) {
         setenv("TERM", FALLBACK_TERM, 1);
     }
 }
@@ -74,7 +79,7 @@ int screen_open(const GameState *state) {
         return 0;
     }
 
-    ensure_term_is_set();
+    ensure_term_supports_palette();
     if (initscr() == NULL) {
         return -1;
     }

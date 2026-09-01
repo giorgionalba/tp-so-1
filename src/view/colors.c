@@ -1,46 +1,42 @@
 #include "colors.h"
 
-#define EXTENDED_PALETTE_COLORS 256
+/* La paleta usa indices de la tabla de 256 colores. */
+#define REQUIRED_COLORS 256
 
 typedef struct {
     short trail;
     short head;
 } PlayerColors;
 
-static const PlayerColors PALETTE_EXTENDED[MAX_PLAYERS] = {
-    {124, 203}, /* rojo */
-    {28, 83},   /* verde */
-    {136, 227}, /* amarillo */
-    {25, 75},   /* azul */
-    {91, 177},  /* violeta */
-    {31, 51},   /* turquesa */
-    {130, 214}, /* naranja */
-    {127, 200}, /* rosa */
-    {106, 154}, /* lima */
-};
-
-static const PlayerColors PALETTE_BASIC[MAX_PLAYERS] = {
-    {COLOR_RED, COLOR_RED},         {COLOR_GREEN, COLOR_GREEN},
-    {COLOR_YELLOW, COLOR_YELLOW},   {COLOR_BLUE, COLOR_BLUE},
-    {COLOR_MAGENTA, COLOR_MAGENTA}, {COLOR_CYAN, COLOR_CYAN},
-    {COLOR_RED, COLOR_RED},         {COLOR_GREEN, COLOR_GREEN},
-    {COLOR_YELLOW, COLOR_YELLOW},
+/* Un tono fijo por jugador, repartidos por la rueda de color para que dos
+ * jugadores no se confundan entre si. Cada uno lleva dos variantes: la estela
+ * oscura (celdas ya capturadas) y la cabeza clara (posicion actual), de modo
+ * que la cabeza resalte sobre su propio rastro y el id en negro se lea. */
+static const PlayerColors PLAYER_PALETTE[MAX_PLAYERS] = {
+    {160, 217}, /* rojo */
+    {208, 223}, /* naranja */
+    {142, 229}, /* amarillo */
+    {34, 157},  /* verde */
+    {30, 123},  /* turquesa */
+    {27, 153},  /* azul */
+    {93, 183},  /* violeta */
+    {127, 213}, /* magenta */
+    {205, 218}, /* rosa */
 };
 
 typedef struct {
-    short extended;
-    short basic;
+    short color;
     attr_t attrs;
 } UiStyle;
 
 static const UiStyle UI_STYLES[UI_ELEMENT_COUNT] = {
-    [UI_BORDER] = {240, COLOR_WHITE, A_DIM},      /* gris oscuro */
-    [UI_TITLE] = {51, COLOR_CYAN, A_BOLD},        /* cyan brillante */
-    [UI_HEADING] = {250, COLOR_WHITE, A_BOLD},    /* gris claro */
-    [UI_REWARD] = {244, COLOR_WHITE, A_DIM},      /* gris medio */
-    [UI_ALERT] = {196, COLOR_RED, A_BOLD},        /* rojo */
-    [UI_HINT] = {244, COLOR_WHITE, A_DIM},        /* gris medio */
-    [UI_WINNER] = {226, COLOR_YELLOW, A_BOLD},    /* amarillo */
+    [UI_BORDER] = {240, A_DIM},    /* gris oscuro */
+    [UI_TITLE] = {51, A_BOLD},     /* cyan brillante */
+    [UI_HEADING] = {250, A_BOLD},  /* gris claro */
+    [UI_REWARD] = {244, A_DIM},    /* gris medio */
+    [UI_ALERT] = {196, A_BOLD},    /* rojo */
+    [UI_HINT] = {244, A_DIM},      /* gris medio */
+    [UI_WINNER] = {226, A_BOLD},   /* amarillo */
 };
 
 #define PAIR_TRAIL_BASE 1
@@ -50,34 +46,39 @@ static const UiStyle UI_STYLES[UI_ELEMENT_COUNT] = {
 
 static bool colors_available = false;
 
-static void register_player_pairs(const PlayerColors *palette, short background) {
+static void register_player_pairs(short background) {
     for (short id = 0; id < MAX_PLAYERS; id++) {
-        init_pair(PAIR_TRAIL_BASE + id, COLOR_BLACK, palette[id].trail);
-        init_pair(PAIR_HEAD_BASE + id, COLOR_BLACK, palette[id].head);
-        init_pair(PAIR_LABEL_BASE + id, palette[id].head, background);
+        init_pair(PAIR_TRAIL_BASE + id, COLOR_BLACK, PLAYER_PALETTE[id].trail);
+        init_pair(PAIR_HEAD_BASE + id, COLOR_BLACK, PLAYER_PALETTE[id].head);
+        init_pair(PAIR_LABEL_BASE + id, PLAYER_PALETTE[id].head, background);
     }
 }
 
-static void register_ui_pairs(bool extended, short background) {
+static void register_ui_pairs(short background) {
     for (short element = 0; element < UI_ELEMENT_COUNT; element++) {
-        short color = extended ? UI_STYLES[element].extended : UI_STYLES[element].basic;
-        init_pair(PAIR_UI_BASE + element, color, background);
+        init_pair(PAIR_UI_BASE + element, UI_STYLES[element].color, background);
     }
 }
 
 void colors_init(void) {
-    colors_available = has_colors();
-    if (!colors_available) {
+    if (!has_colors()) {
         return;
     }
 
     start_color();
+
+    /* COLORS solo queda definido despues de start_color(). Si el terminal no
+     * llega, los init_pair con indices de la tabla de 256 fallarian y las
+     * celdas saldrian todas iguales: se dibuja en monocromo. */
+    if (COLORS < REQUIRED_COLORS) {
+        return;
+    }
+
+    colors_available = true;
     short background = use_default_colors() == OK ? -1 : COLOR_BLACK;
 
-    bool extended = COLORS >= EXTENDED_PALETTE_COLORS;
-
-    register_player_pairs(extended ? PALETTE_EXTENDED : PALETTE_BASIC, background);
-    register_ui_pairs(extended, background);
+    register_player_pairs(background);
+    register_ui_pairs(background);
 }
 
 attr_t ui_attr(UiElement element) {
