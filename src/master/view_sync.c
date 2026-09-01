@@ -1,4 +1,5 @@
 #include "view_sync.h"
+#include "sync.h"
 
 #include <errno.h>
 #include <time.h>
@@ -19,7 +20,9 @@ int view_sync(GameSync *sync, unsigned int delay_ms) {
         return -1;
     }
 
-    if (sem_wait(&sync->view_done) == -1) {
+    /* sem_wait_retry, no sem_wait a secas: una senal (SIGTERM/SIGUSR1)
+     * llegando justo aca no debe cortar la espera como si fuera un error. */
+    if (sem_wait_retry(&sync->view_done) == -1) {
         return -1;
     }
 

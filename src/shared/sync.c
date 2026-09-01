@@ -11,7 +11,7 @@ static int restore_errno_and_fail(int saved_errno) {
     return -1;
 }
 
-static int sem_wait_retry(sem_t *sem) {
+int sem_wait_retry(sem_t *sem) {
     int result;
     do {
         result = sem_wait(sem);
