@@ -83,8 +83,7 @@ static bool timespec_ge(struct timespec a, struct timespec b) {
 }
 
 static int handle_move_request(GameState *state, GameSync *sync, unsigned char id, unsigned char move,
-                                unsigned char player_count, unsigned int delay_ms, bool has_view,
-                                bool *valid) {
+                                unsigned char player_count, ViewNotifier *view, bool *valid) {
     if (state_writer_lock(sync) == -1) {
         return -1;
     }
@@ -102,7 +101,7 @@ static int handle_move_request(GameState *state, GameSync *sync, unsigned char i
         return -1;
     }
 
-    if (has_view && view_sync(sync, delay_ms) == -1) {
+    if (view_notify(sync, view) == -1) {
         return -1;
     }
 
@@ -110,7 +109,7 @@ static int handle_move_request(GameState *state, GameSync *sync, unsigned char i
 }
 
 static int handle_player_gone(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned char id,
-                               bool read_failed, int read_errno, unsigned int delay_ms, bool has_view) {
+                               bool read_failed, int read_errno, ViewNotifier *view) {
     if (state_writer_lock(sync) == -1) {
         return -1;
     }
@@ -129,7 +128,7 @@ static int handle_player_gone(GameState *state, GameSync *sync, PlayerPipe pipes
 
     pipes_close_read(pipes, id);
 
-    if (has_view && view_sync(sync, delay_ms) == -1) {
+    if (view_notify(sync, view) == -1) {
         return -1;
     }
 
@@ -137,8 +136,8 @@ static int handle_player_gone(GameState *state, GameSync *sync, PlayerPipe pipes
 }
 
 static int service_ready_players(GameState *state, GameSync *sync, PlayerPipe pipes[],
-                                  unsigned char player_count, const fd_set *read_fds, unsigned int delay_ms,
-                                  bool has_view, unsigned char *next, bool *had_valid_move) {
+                                  unsigned char player_count, const fd_set *read_fds, ViewNotifier *view,
+                                  unsigned char *next, bool *had_valid_move) {
     *had_valid_move = false;
 
     unsigned char round_start = *next;
@@ -161,14 +160,14 @@ static int service_ready_players(GameState *state, GameSync *sync, PlayerPipe pi
 
         if (n <= 0) {
             int read_errno = (n == -1) ? errno : 0;
-            if (handle_player_gone(state, sync, pipes, id, n == -1, read_errno, delay_ms, has_view) == -1) {
+            if (handle_player_gone(state, sync, pipes, id, n == -1, read_errno, view) == -1) {
                 return -1;
             }
             continue;
         }
 
         bool valid;
-        if (handle_move_request(state, sync, id, move, player_count, delay_ms, has_view, &valid) == -1) {
+        if (handle_move_request(state, sync, id, move, player_count, view, &valid) == -1) {
             return -1;
         }
         if (valid) {
@@ -179,22 +178,8 @@ static int service_ready_players(GameState *state, GameSync *sync, PlayerPipe pi
     return 0;
 }
 
-static int notify_initial_state(GameSync *sync, unsigned int delay_ms, bool has_view) {
-    if (!has_view) {
-        return 0;
-    }
-    return view_sync(sync, delay_ms);
-}
-
-static int notify_final_state(GameSync *sync, unsigned int delay_ms, bool has_view) {
-    if (!has_view) {
-        return 0;
-    }
-    return view_sync(sync, delay_ms);
-}
-
 static int toggle_pause(GameState *state, GameSync *sync, struct timespec *deadline,
-                         struct timespec *pause_started_at, unsigned int delay_ms, bool has_view) {
+                         struct timespec *pause_started_at, ViewNotifier *view) {
     struct timespec now;
     if (monotonic_now(&now) == -1) {
         return -1;
@@ -215,11 +200,14 @@ static int toggle_pause(GameState *state, GameSync *sync, struct timespec *deadl
         return -1;
     }
 
-    return has_view ? view_sync(sync, delay_ms) : 0;
+    return view_notify(sync, view);
 }
 
 int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned char player_count,
-                   unsigned int delay_ms, unsigned int timeout_sec, bool has_view) {
+                   unsigned int delay_ms, unsigned int timeout_sec, pid_t view_pid) {
+    ViewNotifier view;
+    view_notifier_init(&view, view_pid, delay_ms);
+
     unsigned char next = 0;
     unsigned long handled_sigusr1_count = 0;
     struct timespec pause_started_at = {0};
@@ -234,11 +222,18 @@ int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned
     }
     deadline = timespec_add_sec(deadline, timeout_sec);
 
-    if (notify_initial_state(sync, delay_ms, has_view) == -1) {
+    if (view_notify(sync, &view) == -1) {
         return -1;
     }
 
     for (;;) {
+        /* La vista se murio (no arranco, o cayo a mitad de partida): se termina
+         * la partida de forma ordenada en vez de seguir jugando a ciegas. */
+        if (view.gone) {
+            fprintf(stderr, "View exited unexpectedly: ending game\n");
+            break;
+        }
+
         bool waiting_paused = state->paused;
         fd_set read_fds;
         int max_fd = -1;
@@ -285,7 +280,7 @@ int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned
             break;
         }
         if (sigusr1_toggle) {
-            if (toggle_pause(state, sync, &deadline, &pause_started_at, delay_ms, has_view) == -1) {
+            if (toggle_pause(state, sync, &deadline, &pause_started_at, &view) == -1) {
                 return -1;
             }
             continue;
@@ -309,7 +304,7 @@ int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned
         }
 
         bool had_valid_move;
-        if (service_ready_players(state, sync, pipes, player_count, &read_fds, delay_ms, has_view, &next,
+        if (service_ready_players(state, sync, pipes, player_count, &read_fds, &view, &next,
                                    &had_valid_move) == -1) {
             return -1;
         }
@@ -330,5 +325,5 @@ int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned
         return -1;
     }
 
-    return notify_final_state(sync, delay_ms, has_view);
+    return view_notify(sync, &view);
 }
