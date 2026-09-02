@@ -141,8 +141,10 @@ static int service_ready_players(GameState *state, GameSync *sync, PlayerPipe pi
                                   bool has_view, unsigned char *next, bool *had_valid_move) {
     *had_valid_move = false;
 
+    unsigned char round_start = *next;
+
     for (unsigned char offset = 0; offset < player_count; offset++) {
-        unsigned char id = (unsigned char)((*next + offset) % player_count);
+        unsigned char id = (unsigned char)((round_start + offset) % player_count);
 
         if (state->players[id].blocked || !FD_ISSET(pipes[id].read_fd, read_fds)) {
             continue;
