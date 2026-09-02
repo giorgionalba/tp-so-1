@@ -86,7 +86,7 @@ int main(int argc, char *argv[]) {
     }
 
     if (game_loop_run(state, sync, pipes, state->player_count, config.delay_ms, config.timeout_sec,
-                       config.view_path != NULL) == -1) {
+                       view_pid) == -1) {
         perror("game_loop_run");
         players_kill_all(state, state->player_count);
         pipes_close_all(pipes, state->player_count);
