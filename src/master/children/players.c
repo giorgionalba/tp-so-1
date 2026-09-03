@@ -55,8 +55,15 @@ void players_kill_all(GameState *state, unsigned char count) {
     for (unsigned char id = 0; id < count; id++) {
         kill(state->players[id].pid, SIGKILL);
     }
+    /* Los handlers de SIGTERM y SIGUSR1 se instalan sin SA_RESTART (ver
+     * install_handler en signals.c), asi que cualquiera de las dos interrumpe
+     * la espera con EINTR. Abandonarla ahi dejaria al hijo como zombie, de modo
+     * que se reintenta hasta cosecharlo. */
     for (unsigned char id = 0; id < count; id++) {
-        waitpid(state->players[id].pid, NULL, 0);
+        pid_t waited;
+        do {
+            waited = waitpid(state->players[id].pid, NULL, 0);
+        } while (waited == -1 && errno == EINTR);
     }
 }
 
