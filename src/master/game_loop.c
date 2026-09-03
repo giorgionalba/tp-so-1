@@ -3,6 +3,7 @@
 #include "board.h"
 #include "player_turn.h"
 #include "signals.h"
+#include "timespec_util.h"
 #include "view_sync.h"
 
 #include "sync.h"
@@ -13,8 +14,6 @@
 #include <sys/select.h>
 #include <time.h>
 #include <unistd.h>
-
-#define NSEC_PER_SEC 1000000000L
 
 static int build_read_fds(const GameState *state, const PlayerPipe pipes[], unsigned char player_count,
                            fd_set *read_fds) {
@@ -42,44 +41,6 @@ static unsigned char count_blocked_players(const GameState *state, unsigned char
         }
     }
     return count;
-}
-
-static int monotonic_now(struct timespec *ts) {
-    return clock_gettime(CLOCK_MONOTONIC, ts) == -1 ? -1 : 0;
-}
-
-static struct timespec timespec_add_sec(struct timespec ts, unsigned int seconds) {
-    ts.tv_sec += seconds;
-    return ts;
-}
-
-static struct timespec timespec_sub(struct timespec a, struct timespec b) {
-    struct timespec result;
-    result.tv_sec = a.tv_sec - b.tv_sec;
-    result.tv_nsec = a.tv_nsec - b.tv_nsec;
-    if (result.tv_nsec < 0) {
-        result.tv_sec--;
-        result.tv_nsec += NSEC_PER_SEC;
-    }
-    return result;
-}
-
-static struct timespec timespec_add(struct timespec a, struct timespec b) {
-    struct timespec result;
-    result.tv_sec = a.tv_sec + b.tv_sec;
-    result.tv_nsec = a.tv_nsec + b.tv_nsec;
-    if (result.tv_nsec >= NSEC_PER_SEC) {
-        result.tv_sec++;
-        result.tv_nsec -= NSEC_PER_SEC;
-    }
-    return result;
-}
-
-static bool timespec_ge(struct timespec a, struct timespec b) {
-    if (a.tv_sec != b.tv_sec) {
-        return a.tv_sec > b.tv_sec;
-    }
-    return a.tv_nsec >= b.tv_nsec;
 }
 
 static int handle_move_request(GameState *state, GameSync *sync, unsigned char id, unsigned char move,
