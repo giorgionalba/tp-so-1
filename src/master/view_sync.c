@@ -1,11 +1,9 @@
 #include "view_sync.h"
 
+#include "timespec_util.h"
+
 #include <errno.h>
 #include <time.h>
-
-#define MS_PER_SEC 1000
-#define NS_PER_MS 1000000L
-#define NS_PER_SEC 1000000000L
 
 /*
  * Cada cuanto se despierta la espera de view_done para comprobar que la vista
@@ -18,14 +16,6 @@
  */
 #define VIEW_LIVENESS_CHECK_MS 250
 
-static struct timespec ms_to_timespec(unsigned int ms) {
-    struct timespec ts = {
-        .tv_sec = ms / MS_PER_SEC,
-        .tv_nsec = (long)(ms % MS_PER_SEC) * NS_PER_MS,
-    };
-    return ts;
-}
-
 /*
  * Instante absoluto, ms milisegundos en el futuro, en la escala de reloj que
  * exige sem_timedwait(3): CLOCK_REALTIME, no la CLOCK_MONOTONIC que usa el
@@ -33,17 +23,12 @@ static struct timespec ms_to_timespec(unsigned int ms) {
  * solo adelanta o atrasa un chequeo de liveness.
  */
 static int realtime_deadline(unsigned int ms, struct timespec *deadline) {
-    if (clock_gettime(CLOCK_REALTIME, deadline) == -1) {
+    struct timespec now;
+    if (realtime_now(&now) == -1) {
         return -1;
     }
 
-    deadline->tv_sec += ms / MS_PER_SEC;
-    deadline->tv_nsec += (long)(ms % MS_PER_SEC) * NS_PER_MS;
-    if (deadline->tv_nsec >= NS_PER_SEC) {
-        deadline->tv_sec++;
-        deadline->tv_nsec -= NS_PER_SEC;
-    }
-
+    *deadline = timespec_add(now, ms_to_timespec(ms));
     return 0;
 }
 
