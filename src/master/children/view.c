@@ -44,15 +44,9 @@ int view_has_exited(pid_t view_pid, bool *exited) {
         return 0;
     }
 
-    /* Con WNOHANG y ningun hijo que reportar, waitid devuelve 0 sin tocar la
-     * estructura: limpiar si_pid de antemano es lo que permite distinguir
-     * "no paso nada" de "termino". */
     siginfo_t info;
     info.si_pid = 0;
 
-    /* WNOWAIT: mira sin cosechar, para no robarle el hijo al waitpid de
-     * finish_wait_children (que quedaria con ECHILD y no podria reportar
-     * como termino la vista). */
     if (waitid(P_PID, (id_t)view_pid, &info, WEXITED | WNOHANG | WNOWAIT) == -1) {
         return -1;
     }
