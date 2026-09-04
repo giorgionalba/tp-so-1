@@ -5,23 +5,8 @@
 #include <errno.h>
 #include <time.h>
 
-/*
- * Cada cuanto se despierta la espera de view_done para comprobar que la vista
- * siga viva. No es un timeout de error: si la vista esta viva simplemente se
- * vuelve a esperar, asi que no acota cuanto puede tardar en imprimir, solo
- * cuanto tarda el master en enterarse de que se murio.
- *
- * Tampoco es espera activa: entre chequeo y chequeo el proceso esta bloqueado
- * en el kernel dentro de sem_timedwait, sin consumir CPU.
- */
 #define VIEW_LIVENESS_CHECK_MS 250
 
-/*
- * Instante absoluto, ms milisegundos en el futuro, en la escala de reloj que
- * exige sem_timedwait(3): CLOCK_REALTIME, no la CLOCK_MONOTONIC que usa el
- * resto del master. La diferencia no importa aca, un salto del reloj de pared
- * solo adelanta o atrasa un chequeo de liveness.
- */
 static int realtime_deadline(unsigned int ms, struct timespec *deadline) {
     struct timespec now;
     if (realtime_now(&now) == -1) {
@@ -32,11 +17,6 @@ static int realtime_deadline(unsigned int ms, struct timespec *deadline) {
     return 0;
 }
 
-/*
- * El chequeo de liveness va antes de la espera y no despues: si la vista fallo
- * el execv ya estaba muerta antes del primer view_notify, y asi se detecta sin
- * pagar el plazo.
- */
 static int wait_view_done(GameSync *sync, pid_t view_pid, bool *view_gone) {
     *view_gone = false;
 
@@ -59,9 +39,6 @@ static int wait_view_done(GameSync *sync, pid_t view_pid, bool *view_gone) {
             return 0;
         }
 
-        /* EINTR: una señal interrumpio la espera (ver signals.h); el semaforo
-         * no cambio, hay que volver a esperarlo y no abortar la partida.
-         * ETIMEDOUT: vencio el plazo, toca rechequear si la vista sigue viva. */
         if (errno != EINTR && errno != ETIMEDOUT) {
             return -1;
         }

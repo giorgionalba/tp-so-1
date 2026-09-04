@@ -188,8 +188,6 @@ int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned
     }
 
     for (;;) {
-        /* La vista se murio (no arranco, o cayo a mitad de partida): se termina
-         * la partida de forma ordenada en vez de seguir jugando a ciegas. */
         if (view.gone) {
             fprintf(stderr, "View exited unexpectedly: ending game\n");
             break;
