@@ -66,6 +66,32 @@ static int parse_players(int argc, char *argv[], int i, MasterConfig *config) {
     return i;
 }
 
+static int parse_option_value(const char *opt, const char *value, MasterConfig *config) {
+    if (strlen(opt) != 2) {
+        fprintf(stderr, "Opcion desconocida: %s\n", opt);
+        return -1;
+    }
+
+    switch (opt[1]) {
+        case 'w':
+            return parse_ushort_min(opt, value, DEFAULT_WIDTH, &config->width);
+        case 'h':
+            return parse_ushort_min(opt, value, DEFAULT_HEIGHT, &config->height);
+        case 'd':
+            return parse_uint_opt(opt, value, &config->delay_ms);
+        case 't':
+            return parse_uint_opt(opt, value, &config->timeout_sec);
+        case 's':
+            return parse_uint_opt(opt, value, &config->seed);
+        case 'v':
+            config->view_path = value;
+            return 0;
+        default:
+            fprintf(stderr, "Opcion desconocida: %s\n", opt);
+            return -1;
+    }
+}
+
 int parse_master_args(int argc, char *argv[], MasterConfig *config) {
     config->width = DEFAULT_WIDTH;
     config->height = DEFAULT_HEIGHT;
@@ -98,27 +124,7 @@ int parse_master_args(int argc, char *argv[], MasterConfig *config) {
             return -1;
         }
         const char *value = argv[i + 1];
-
-        int ok;
-        if (strcmp(opt, "-w") == 0) {
-            ok = parse_ushort_min(opt, value, DEFAULT_WIDTH, &config->width);
-        } else if (strcmp(opt, "-h") == 0) {
-            ok = parse_ushort_min(opt, value, DEFAULT_HEIGHT, &config->height);
-        } else if (strcmp(opt, "-d") == 0) {
-            ok = parse_uint_opt(opt, value, &config->delay_ms);
-        } else if (strcmp(opt, "-t") == 0) {
-            ok = parse_uint_opt(opt, value, &config->timeout_sec);
-        } else if (strcmp(opt, "-s") == 0) {
-            ok = parse_uint_opt(opt, value, &config->seed);
-        } else if (strcmp(opt, "-v") == 0) {
-            config->view_path = value;
-            ok = 0;
-        } else {
-            fprintf(stderr, "Opcion desconocida: %s\n", opt);
-            ok = -1;
-        }
-
-        if (ok == -1) {
+        if (parse_option_value(opt, value, config) == -1) {
             print_usage(argv[0]);
             return -1;
         }
