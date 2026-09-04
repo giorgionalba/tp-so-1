@@ -3,6 +3,8 @@ bin/
 obj/
 .DS_Store
 .scratch/
+tests/
 bonus-idea-red.md
 bonus-idea-humano.md
 bonus-idea-hilos.md
+BONUS_TODO.md
