@@ -272,7 +272,7 @@ una rama de bonus aparte.
 
 ## Limitaciones
 
-- El jugador automático (`strategy_decide_move` en `src/shared/strategy.c`) usa una heurística
+- El jugador automático (`strategy_decide_move` en `src/player/strategy.c`) usa una heurística
   greedy simple: se mueve a la celda libre adyacente de mayor recompensa y, ante empate, a la
   primera en sentido horario. No es necesariamente óptima —el enunciado no lo exige, solo pide que
   el jugador decida de forma automática y determinística— pero evita mandar solicitudes inválidas
