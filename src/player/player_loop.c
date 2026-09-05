@@ -2,10 +2,43 @@
 #include "strategy.h"
 #include "sync.h"
 
+#include <errno.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <unistd.h>
 
+static int ignore_sigpipe(void) {
+    struct sigaction action;
+    action.sa_handler = SIG_IGN;
+    action.sa_flags = 0;
+    if (sigemptyset(&action.sa_mask) == -1) {
+        return -1;
+    }
+
+    return sigaction(SIGPIPE, &action, NULL);
+}
+
+static int player_write_move(unsigned char move, bool *master_gone) {
+    *master_gone = false;
+
+    ssize_t written = write(STDOUT_FILENO, &move, 1);
+    if (written == 1) {
+        return 0;
+    }
+
+    if (written == -1 && errno == EPIPE) {
+        *master_gone = true;
+        return 0;
+    }
+
+    return -1;
+}
+
 int player_run(GameState *state, GameSync *sync, unsigned char id) {
+    if (ignore_sigpipe() == -1) {
+        return -1;
+    }
+
     for (;;) {
         if (sem_wait(&sync->player_turn[id]) == -1) {
             return -1;
@@ -27,8 +60,12 @@ int player_run(GameState *state, GameSync *sync, unsigned char id) {
             return 0;
         }
 
-        if (write(STDOUT_FILENO, &move, 1) != 1) {
+        bool master_gone;
+        if (player_write_move(move, &master_gone) == -1) {
             return -1;
+        }
+        if (master_gone) {
+            return 0;
         }
     }
 }

@@ -59,7 +59,7 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    if (players_spawn(state, config.player_paths, pipes, state->player_count) == -1) {
+    if (players_spawn(state, sync, config.player_paths, pipes, state->player_count) == -1) {
         perror("players_spawn");
         pipes_close_all(pipes, state->player_count);
         sync_destroy(sync);
@@ -75,7 +75,7 @@ int main(int argc, char *argv[]) {
         view_spawn(config.view_path, state->width, state->height, pipes, state->player_count, &view_pid) ==
             -1) {
         perror("view_spawn");
-        players_kill_all(state, state->player_count);
+        finish_abort_children(state, sync, pipes, view_pid, state->player_count);
         pipes_close_all(pipes, state->player_count);
         sync_destroy(sync);
         shm_unmap_sync(sync);
@@ -88,7 +88,7 @@ int main(int argc, char *argv[]) {
     if (game_loop_run(state, sync, pipes, state->player_count, config.delay_ms, config.timeout_sec,
                        view_pid) == -1) {
         perror("game_loop_run");
-        players_kill_all(state, state->player_count);
+        finish_abort_children(state, sync, pipes, view_pid, state->player_count);
         pipes_close_all(pipes, state->player_count);
         sync_destroy(sync);
         shm_unmap_sync(sync);
