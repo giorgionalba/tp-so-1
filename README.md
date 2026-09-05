@@ -261,6 +261,44 @@ stateDiagram-v2
     end note
 ```
 
+**Terminación ante un error interno del master.** Además de las tres formas normales de terminar
+(timeout, todos los jugadores bloqueados o `SIGTERM`), el master puede encontrarse con un error del
+que no se puede recuperar: un `pselect` que falla con algo distinto de `EINTR`, un semáforo que
+devuelve error, un `clock_gettime` que falla. Ahí el juego no terminó, pero los hijos siguen vivos y
+bloqueados esperando su turno, así que hay que sacarlos de ese estado antes de destruir la memoria
+compartida y los semáforos.
+
+La primera implementación los mataba con `SIGKILL`. Se reemplazó por un cierre ordenado
+(`finish_abort_children`, en `src/master/children/finish.c`) siguiendo la indicación de la cátedra
+ante esta consulta puntual: a un hijo al que se mata con `SIGKILL` no se le da chance de liberar lo
+que mapeó, mientras que a uno al que se le avisa termina su propio `main` y limpia solo. El cierre
+hace tres cosas:
+
+1. pone `game_over` en `true`, que es la forma que ya tiene el protocolo de avisarle a cualquier
+   hijo que no hay más partida;
+2. cierra la punta de lectura de todos los pipes, así el jugador que igual llegue a escribir un
+   movimiento recibe `EPIPE` en vez de quedarse esperando a un master que no lo va a leer nunca más;
+3. hace un `sem_post` por hijo (`player_turn[id]` de cada jugador vivo, `view_notify` para la vista)
+   para despertar al que ya estaba dormido en su semáforo.
+
+Recién después los espera con `waitpid`, igual que en una terminación normal, y ahí sí libera todo:
+no quedan zombies ni recursos sin destruir. El master termina con `EXIT_FAILURE`.
+
+`game_over` se escribe sin tomar el writer lock, a propósito: el master puede estar abortando
+justamente porque un semáforo falló, y esperar un lock del que no se puede confiar lo colgaría para
+siempre. Es un `bool` que los hijos solo leen para saber si sigue habiendo partida, y el master
+sigue siendo el único que lo escribe.
+
+Del lado del jugador, esto exige ignorar `SIGPIPE` (`ignore_sigpipe` en
+`src/player/player_loop.c`): con la acción por defecto, escribir en un pipe sin lector mata al
+proceso antes de que pueda liberar nada. Ignorada la señal, ese `write` falla con `EPIPE`, el
+jugador lo interpreta como "el master se fue" y termina normalmente con código 0. Esto también lo
+cubre si el master muere de golpe por cualquier otro motivo, propio o de referencia.
+
+El master de la cátedra no contempla este caso —ante ciertos errores internos termina abruptamente y
+puede dejar hijos sin cosechar—, así que acá no se replica su comportamiento: la cátedra confirmó
+que el cierre ordenado es lo esperado.
+
 **Parseo de argumentos.** `parse_ushort`/`parse_uint` (en `src/shared/args.c`) son la base común
 para toda opción numérica de `master`, `view` y `player`; validan explícitamente que no haya signo,
 basura al final del string ni overflow (algo que `strtoul` sola no garantiza).
@@ -285,6 +323,11 @@ una rama de bonus aparte.
 - Los chequeos de consistencia de protocolo que hace el master de referencia (los mensajes tipo
   "View must sem_post(B)") no están replicados en nuestro master: el enunciado aclara
   explícitamente que no es necesario implementarlos.
+- El cierre ordenado del camino de error asume que los semáforos siguen usables, que es el caso de
+  todos los errores que el master puede encontrar hoy (son locales suyos: `pselect`,
+  `clock_gettime`, `nanosleep`). Si abortara teniendo `state_mutex` tomado —solo posible si fallara
+  el propio `sem_post` que lo libera—, un jugador podría quedarse esperando el lock y el `waitpid`
+  del master no volvería. Se prefirió eso antes que volver a matar a los hijos con `SIGKILL`.
 - No se corrió PVS-Studio: no está disponible en la imagen `agodio/itba-so-multiarch:3.1` ni se
   cuenta con licencia para correrlo aparte. Sí se corrió Valgrind (`--leak-check=full
   --show-leak-kinds=all --track-fds=yes --trace-children=yes`) sobre los tres binarios dentro del
@@ -309,6 +352,12 @@ una rama de bonus aparte.
   tercer semáforo de nueve no se pudo inicializar). En todos los casos se hace rollback explícito
   de lo ya creado antes de devolver el error, para no dejar memoria compartida, semáforos, pipes o
   procesos húerfanos.
+- **`SIGPIPE` mata al jugador antes de que llegue a limpiar.** Al implementar el cierre ordenado del
+  camino de error se vio que, con la acción por defecto de `SIGPIPE`, el jugador que alcanzaba a
+  escribir su movimiento justo después de que el master cerrara el pipe moría por la señal, y el
+  master lo reportaba como `signaled (13: Broken pipe)` en vez de `exited (0)`: forzando el error a
+  mano pasaba en 4 de 84 corridas. Se resolvió ignorando `SIGPIPE` en el jugador y tratando el
+  `EPIPE` del `write` como fin de partida.
 - **`basename(3)` puede mutar su argumento.** La versión POSIX declarada en `<libgen.h>` puede
   modificar el string de entrada, pero `player_paths` apunta directamente a `argv` del master, que
   no se debe mutar. Se resolvió con una implementación propia (`path_basename` en

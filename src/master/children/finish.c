@@ -10,9 +10,13 @@
 
 #define EXIT_DESCRIPTION_LEN 64
 
+static bool player_is_live(const PlayerPipe *pipe) {
+    return pipe->read_fd != -1;
+}
+
 static int release_live_players(const PlayerPipe pipes[], GameSync *sync, unsigned char player_count) {
     for (unsigned char id = 0; id < player_count; id++) {
-        if (pipes[id].read_fd == -1) {
+        if (!player_is_live(&pipes[id])) {
             continue;
         }
         if (player_turn_release(sync, id) == -1) {
@@ -88,4 +92,33 @@ int finish_wait_children(const GameState *state, GameSync *sync, const PlayerPip
     }
 
     return wait_players(state, player_count);
+}
+
+static void wake_children(GameState *state, GameSync *sync, PlayerPipe pipes[], pid_t view_pid,
+                           unsigned char player_count) {
+    state->game_over = true;
+
+    bool live[MAX_PLAYERS];
+    for (unsigned char id = 0; id < player_count; id++) {
+        live[id] = player_is_live(&pipes[id]);
+    }
+
+    pipes_close_all(pipes, player_count);
+
+    for (unsigned char id = 0; id < player_count; id++) {
+        if (live[id]) {
+            player_turn_release(sync, id);
+        }
+    }
+
+    if (view_pid != NO_VIEW_PID) {
+        sem_post(&sync->view_notify);
+    }
+}
+
+void finish_abort_children(GameState *state, GameSync *sync, PlayerPipe pipes[], pid_t view_pid,
+                            unsigned char player_count) {
+    wake_children(state, sync, pipes, view_pid, player_count);
+    wait_view(view_pid);
+    wait_players(state, player_count);
 }

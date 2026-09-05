@@ -1,11 +1,12 @@
 #include "players.h"
 
+#include "finish.h"
+#include "view.h"
+
 #include <errno.h>
-#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/wait.h>
 #include <unistd.h>
 
 #define WIDTH_HEIGHT_STR_LEN 6
@@ -51,28 +52,13 @@ static _Noreturn void player_child_exec(const char *path, unsigned short width, 
     _exit(EXIT_FAILURE);
 }
 
-void players_kill_all(GameState *state, unsigned char count) {
-    for (unsigned char id = 0; id < count; id++) {
-        kill(state->players[id].pid, SIGKILL);
-    }
-    /* Los handlers de SIGTERM y SIGUSR1 se instalan sin SA_RESTART (ver
-     * install_handler en signals.c), asi que cualquiera de las dos interrumpe
-     * la espera con EINTR. Abandonarla ahi dejaria al hijo como zombie, de modo
-     * que se reintenta hasta cosecharlo. */
-    for (unsigned char id = 0; id < count; id++) {
-        pid_t waited;
-        do {
-            waited = waitpid(state->players[id].pid, NULL, 0);
-        } while (waited == -1 && errno == EINTR);
-    }
-}
-
-int players_spawn(GameState *state, const char *player_paths[], PlayerPipe pipes[], unsigned char player_count) {
+int players_spawn(GameState *state, GameSync *sync, const char *player_paths[], PlayerPipe pipes[],
+                   unsigned char player_count) {
     for (unsigned char id = 0; id < player_count; id++) {
         pid_t pid = fork();
         if (pid == -1) {
             int saved_errno = errno;
-            players_kill_all(state, id);
+            finish_abort_children(state, sync, pipes, NO_VIEW_PID, id);
             errno = saved_errno;
             return -1;
         }
