@@ -3,6 +3,7 @@
 
 #include "chompchamps.h"
 
-int view_run(GameState *state, GameSync *sync);
+/* Igual que el player: state llega mapeado de solo lectura. */
+int view_run(const GameState *state, GameSync *sync);
 
 #endif
