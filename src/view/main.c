@@ -33,7 +33,7 @@ int main(int argc, char *argv[]) {
 
     int result = screen_open(state);
     if (result == 0) {
-        result = view_run(state, sync);
+        result = view_loop_run(state, sync);
     }
 
     /* La partida termino: se deja el ultimo frame a la vista hasta que el

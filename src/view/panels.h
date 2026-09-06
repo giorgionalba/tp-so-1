@@ -15,9 +15,9 @@ void panel_draw_board(WINDOW *win, const GameState *state);
 void panel_draw_scoreboard(WINDOW *win, const GameState *state);
 void panel_draw_status(WINDOW *win, const GameState *state, bool show_exit_hint);
 
-int board_panel_width(const GameState *state);
-int board_panel_height(const GameState *state);
-int scoreboard_min_width(void);
-int scoreboard_min_height(const GameState *state);
+int panel_board_width(const GameState *state);
+int panel_board_height(const GameState *state);
+int panel_scoreboard_min_width(void);
+int panel_scoreboard_min_height(const GameState *state);
 
 #endif

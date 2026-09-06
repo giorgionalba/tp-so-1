@@ -5,6 +5,6 @@
 
 /* state se mapea de solo lectura (shm_attach_state usa PROT_READ): el player
  * nunca escribe el estado, solo manda su movimiento por el pipe. */
-int player_run(const GameState *state, GameSync *sync, unsigned char id);
+int player_loop_run(const GameState *state, GameSync *sync, unsigned char id);
 
 #endif

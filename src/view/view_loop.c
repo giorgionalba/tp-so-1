@@ -3,7 +3,7 @@
 
 #include <stdbool.h>
 
-int view_run(const GameState *state, GameSync *sync) {
+int view_loop_run(const GameState *state, GameSync *sync) {
     for (;;) {
         if (sem_wait(&sync->view_notify) == -1) {
             return -1;
