@@ -30,9 +30,15 @@
 
 /* Cuanto espera el adapter a que aparezca su remote_player, y cuanto reintenta
  * el remote_player conectarse. Son cotas, no esperas infinitas: el master
- * espera a que sus hijos terminen, asi que un adapter colgado lo cuelga a el. */
-#define REMOTE_ACCEPT_TIMEOUT_SEC 30
-#define REMOTE_CONNECT_TIMEOUT_SEC 30
+ * espera a que sus hijos terminen, asi que un adapter colgado lo cuelga a el.
+ * Los 30 segundos por defecto alcanzan cuando todo corre en la misma maquina,
+ * pero se quedan cortos en un armado de dos maquinas (arrancar el master por
+ * ssh, cambiar de terminal, levantar los players), asi que ambos son
+ * configurables por variable de entorno. */
+#define REMOTE_ACCEPT_TIMEOUT_DEFAULT_SEC 30
+#define REMOTE_ACCEPT_TIMEOUT_ENV "CHOMPCHAMPS_ACCEPT_TIMEOUT"
+#define REMOTE_CONNECT_TIMEOUT_DEFAULT_SEC 30
+#define REMOTE_CONNECT_TIMEOUT_ENV "CHOMPCHAMPS_CONNECT_TIMEOUT"
 
 typedef struct {
     unsigned short width;
@@ -42,6 +48,10 @@ typedef struct {
 
 /* Puerto en el que escucha el adapter del jugador id. */
 unsigned short protocol_port_for_id(unsigned char id);
+
+/* Cotas de espera, tomando la variable de entorno si esta seteada. */
+unsigned int protocol_accept_timeout_sec(void);
+unsigned int protocol_connect_timeout_sec(void);
 
 int protocol_send_handshake(int fd, const RemoteHandshake *handshake);
 int protocol_recv_handshake(int fd, RemoteHandshake *handshake);

@@ -15,8 +15,6 @@
 /* Un puerto entra siempre en 5 digitos mas el terminador. */
 #define PORT_STR_LEN 6
 #define MS_PER_SEC 1000
-/* Cada cuanto se reintenta conectar mientras el adapter no esta escuchando. */
-#define CONNECT_RETRY_INTERVAL_SEC 1
 
 static int close_and_restore_errno(int fd, int saved_errno) {
     close(fd);
@@ -117,23 +115,6 @@ int net_connect(const char *host, unsigned short port) {
         errno = last_errno;
     }
     return fd;
-}
-
-int net_connect_retry(const char *host, unsigned short port, unsigned int timeout_sec) {
-    unsigned int waited = 0;
-
-    for (;;) {
-        int fd = net_connect(host, port);
-        if (fd != -1) {
-            return fd;
-        }
-        if (waited >= timeout_sec) {
-            /* Se conserva el errno del ultimo intento. */
-            return -1;
-        }
-        sleep(CONNECT_RETRY_INTERVAL_SEC);
-        waited += CONNECT_RETRY_INTERVAL_SEC;
-    }
 }
 
 void net_close(int fd) {

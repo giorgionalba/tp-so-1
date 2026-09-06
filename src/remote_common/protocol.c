@@ -61,16 +61,30 @@ static size_t board_size(const GameState *state) {
     return (size_t)state->width * (size_t)state->height;
 }
 
-unsigned short protocol_port_for_id(unsigned char id) {
-    unsigned short base = REMOTE_PORT_BASE_DEFAULT;
-
-    const char *configured = getenv(REMOTE_PORT_BASE_ENV);
+/* Valor de una variable de entorno numerica; si no esta o no parsea, el
+ * fallback. Se ignora en silencio un valor invalido a proposito: la partida
+ * tiene que arrancar igual con el default, no fallar por una variable mal
+ * escrita. */
+static unsigned short env_ushort_or(const char *name, unsigned short fallback) {
+    const char *configured = getenv(name);
     unsigned short parsed;
     if (configured != NULL && parse_ushort(configured, &parsed) == 0) {
-        base = parsed;
+        return parsed;
     }
+    return fallback;
+}
 
+unsigned short protocol_port_for_id(unsigned char id) {
+    unsigned short base = env_ushort_or(REMOTE_PORT_BASE_ENV, REMOTE_PORT_BASE_DEFAULT);
     return (unsigned short)(base + id);
+}
+
+unsigned int protocol_accept_timeout_sec(void) {
+    return env_ushort_or(REMOTE_ACCEPT_TIMEOUT_ENV, REMOTE_ACCEPT_TIMEOUT_DEFAULT_SEC);
+}
+
+unsigned int protocol_connect_timeout_sec(void) {
+    return env_ushort_or(REMOTE_CONNECT_TIMEOUT_ENV, REMOTE_CONNECT_TIMEOUT_DEFAULT_SEC);
 }
 
 int protocol_send_handshake(int fd, const RemoteHandshake *handshake) {

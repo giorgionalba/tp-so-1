@@ -19,11 +19,6 @@ int net_accept(int listen_fd, unsigned int timeout_sec);
 /* Conecta a host:port. host puede ser nombre o IP (v4 o v6). */
 int net_connect(const char *host, unsigned short port);
 
-/* Igual que net_connect pero reintentando hasta timeout_sec. Al adapter lo
- * lanza el master, asi que puede no estar escuchando todavia cuando arranca el
- * remote_player; TCP no ofrece forma de esperar a que aparezca un listener que
- * no sea reintentar. */
-int net_connect_retry(const char *host, unsigned short port, unsigned int timeout_sec);
 
 void net_close(int fd);
 

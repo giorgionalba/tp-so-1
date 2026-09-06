@@ -26,15 +26,16 @@ static int connect_to_remote_player(unsigned short width, unsigned short height,
     fprintf(stderr, "remote_adapter: jugador %u esperando al remote_player en el puerto %hu\n",
             (unsigned int)id, port);
 
-    int fd = net_accept(listen_fd, REMOTE_ACCEPT_TIMEOUT_SEC);
+    unsigned int accept_timeout = protocol_accept_timeout_sec();
+    int fd = net_accept(listen_fd, accept_timeout);
     int saved_errno = errno;
     /* Un solo remote_player por adapter: una vez aceptado, el socket de
      * escucha no hace falta mas. */
     net_close(listen_fd);
     if (fd == -1) {
         if (saved_errno == ETIMEDOUT) {
-            fprintf(stderr, "remote_adapter: jugador %u sin remote_player tras %d segundos, termina\n",
-                    (unsigned int)id, REMOTE_ACCEPT_TIMEOUT_SEC);
+            fprintf(stderr, "remote_adapter: jugador %u sin remote_player tras %u segundos, termina\n",
+                    (unsigned int)id, accept_timeout);
         } else {
             fprintf(stderr, "remote_adapter: fallo el accept (%s)\n", strerror(saved_errno));
         }

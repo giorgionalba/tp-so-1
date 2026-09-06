@@ -8,6 +8,39 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
+
+/* Cada cuanto se reintenta mientras el adapter todavia no esta listo. */
+#define CONNECT_RETRY_INTERVAL_SEC 1
+
+/* Conecta y completa el handshake, reintentando hasta timeout_sec.
+ *
+ * No alcanza con reintentar solo el connect: a traves de un tunel SSH el
+ * connect local siempre tiene exito (lo acepta el ssh) aunque del otro lado
+ * todavia no haya nadie escuchando, y el fallo recien aparece al no llegar el
+ * handshake. Por eso se reintenta el par completo y se cierra el socket entre
+ * intento e intento. */
+static int connect_and_handshake(const char *host, unsigned short port, unsigned int timeout_sec,
+                                  RemoteHandshake *handshake) {
+    unsigned int waited = 0;
+
+    for (;;) {
+        int fd = net_connect(host, port);
+        if (fd != -1) {
+            if (protocol_recv_handshake(fd, handshake) == 0) {
+                return fd;
+            }
+            net_close(fd);
+        }
+
+        if (waited >= timeout_sec) {
+            /* Se conserva el errno del ultimo intento. */
+            return -1;
+        }
+        sleep(CONNECT_RETRY_INTERVAL_SEC);
+        waited += CONNECT_RETRY_INTERVAL_SEC;
+    }
+}
 
 /* Decide movimientos para un remote_adapter que corre junto al master, tal vez
  * en otra maquina. Este proceso no ve la memoria compartida ni los semaforos
@@ -24,18 +57,15 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    fprintf(stderr, "remote_player: conectando a %s:%hu\n", argv[1], port);
-    int fd = net_connect_retry(argv[1], port, REMOTE_CONNECT_TIMEOUT_SEC);
-    if (fd == -1) {
-        fprintf(stderr, "remote_player: no se pudo conectar a %s:%hu (%s)\n", argv[1], port,
-                strerror(errno));
-        return 1;
-    }
+    unsigned int connect_timeout = protocol_connect_timeout_sec();
+    fprintf(stderr, "remote_player: conectando a %s:%hu (hasta %u segundos)\n", argv[1], port,
+            connect_timeout);
 
     RemoteHandshake handshake;
-    if (protocol_recv_handshake(fd, &handshake) == -1) {
-        fprintf(stderr, "remote_player: no se pudo recibir el handshake (%s)\n", strerror(errno));
-        net_close(fd);
+    int fd = connect_and_handshake(argv[1], port, connect_timeout, &handshake);
+    if (fd == -1) {
+        fprintf(stderr, "remote_player: no se pudo establecer la conexion con %s:%hu (%s)\n",
+                argv[1], port, strerror(errno));
         return 1;
     }
 
