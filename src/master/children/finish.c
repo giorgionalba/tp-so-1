@@ -1,6 +1,5 @@
 #include "finish.h"
 
-#include "../player_turn.h"
 #include "view.h"
 
 #include <errno.h>
@@ -19,7 +18,7 @@ static int release_live_players(const PlayerPipe pipes[], GameSync *sync, unsign
         if (!player_is_live(&pipes[id])) {
             continue;
         }
-        if (player_turn_release(sync, id) == -1) {
+        if (sem_post(&sync->player_turn[id]) == -1) {
             return -1;
         }
     }
@@ -107,7 +106,7 @@ static void wake_children(GameState *state, GameSync *sync, PlayerPipe pipes[], 
 
     for (unsigned char id = 0; id < player_count; id++) {
         if (live[id]) {
-            player_turn_release(sync, id);
+            sem_post(&sync->player_turn[id]);
         }
     }
 
