@@ -36,12 +36,12 @@ static void ensure_term_is_set(void) {
 }
 
 static void measure_layout(const GameState *state) {
-    int board_h = board_panel_height(state);
-    int scoreboard_h = scoreboard_min_height(state);
+    int board_h = panel_board_height(state);
+    int scoreboard_h = panel_scoreboard_min_height(state);
     int content_h = board_h > scoreboard_h ? board_h : scoreboard_h;
 
     required_rows = HEADER_HEIGHT + content_h + STATUS_HEIGHT;
-    required_cols = board_panel_width(state) + scoreboard_min_width();
+    required_cols = panel_board_width(state) + panel_scoreboard_min_width();
 }
 
 static bool create_panels(const GameState *state) {
@@ -52,12 +52,12 @@ static bool create_panels(const GameState *state) {
         return false;
     }
 
-    int board_w = board_panel_width(state);
+    int board_w = panel_board_width(state);
 
     panels[PANEL_HEADER] = newwin(HEADER_HEIGHT, cols, 0, 0);
-    panels[PANEL_BOARD] = newwin(board_panel_height(state), board_w, HEADER_HEIGHT, 0);
+    panels[PANEL_BOARD] = newwin(panel_board_height(state), board_w, HEADER_HEIGHT, 0);
     panels[PANEL_SCOREBOARD] =
-        newwin(scoreboard_min_height(state), cols - board_w, HEADER_HEIGHT, board_w);
+        newwin(panel_scoreboard_min_height(state), cols - board_w, HEADER_HEIGHT, board_w);
     panels[PANEL_STATUS] = newwin(STATUS_HEIGHT, cols, rows - STATUS_HEIGHT, 0);
 
     for (int id = 0; id < PANEL_COUNT; id++) {

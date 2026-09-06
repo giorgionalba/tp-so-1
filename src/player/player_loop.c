@@ -34,7 +34,7 @@ static int player_write_move(unsigned char move, bool *master_gone) {
     return -1;
 }
 
-int player_run(GameState *state, GameSync *sync, unsigned char id) {
+int player_loop_run(const GameState *state, GameSync *sync, unsigned char id) {
     if (ignore_sigpipe() == -1) {
         return -1;
     }
@@ -44,7 +44,7 @@ int player_run(GameState *state, GameSync *sync, unsigned char id) {
             return -1;
         }
 
-        if (state_read_lock(sync) == -1) {
+        if (state_reader_lock(sync) == -1) {
             return -1;
         }
 
@@ -52,7 +52,7 @@ int player_run(GameState *state, GameSync *sync, unsigned char id) {
         unsigned char move = 0;
         bool has_move = !game_over && strategy_decide_move(state, id, &move);
 
-        if (state_read_unlock(sync) == -1) {
+        if (state_reader_unlock(sync) == -1) {
             return -1;
         }
 

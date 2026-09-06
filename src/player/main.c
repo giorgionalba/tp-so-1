@@ -36,9 +36,9 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    int result = player_run(state, sync, (unsigned char)id);
+    int result = player_loop_run(state, sync, (unsigned char)id);
     if (result == -1) {
-        perror("player_run");
+        perror("player_loop_run");
     }
 
     shm_unmap_sync(sync);

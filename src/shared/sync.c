@@ -71,7 +71,7 @@ void sync_destroy(GameSync *sync) {
     }
 }
 
-int state_read_lock(GameSync *sync) {
+int state_reader_lock(GameSync *sync) {
     if (sem_wait_retry(&sync->writer_mutex) == -1) {
         return -1;
     }
@@ -118,7 +118,7 @@ int state_read_lock(GameSync *sync) {
     return 0;
 }
 
-int state_read_unlock(GameSync *sync) {
+int state_reader_unlock(GameSync *sync) {
     if (sem_wait_retry(&sync->readers_count_mutex) == -1) {
         return -1;
     }

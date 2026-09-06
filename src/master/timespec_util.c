@@ -25,9 +25,9 @@ struct timespec timespec_add(struct timespec a, struct timespec b) {
     struct timespec result;
     result.tv_sec = a.tv_sec + b.tv_sec;
     result.tv_nsec = a.tv_nsec + b.tv_nsec;
-    if (result.tv_nsec >= NSEC_PER_SEC) {
+    if (result.tv_nsec >= NS_PER_SEC) {
         result.tv_sec++;
-        result.tv_nsec -= NSEC_PER_SEC;
+        result.tv_nsec -= NS_PER_SEC;
     }
     return result;
 }
@@ -38,7 +38,7 @@ struct timespec timespec_sub(struct timespec a, struct timespec b) {
     result.tv_nsec = a.tv_nsec - b.tv_nsec;
     if (result.tv_nsec < 0) {
         result.tv_sec--;
-        result.tv_nsec += NSEC_PER_SEC;
+        result.tv_nsec += NS_PER_SEC;
     }
     return result;
 }

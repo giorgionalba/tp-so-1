@@ -4,7 +4,7 @@
 #include <stdbool.h>
 #include <time.h>
 
-#define NSEC_PER_SEC 1000000000L
+#define NS_PER_SEC 1000000000L
 #define MS_PER_SEC 1000
 #define NS_PER_MS 1000000L
 

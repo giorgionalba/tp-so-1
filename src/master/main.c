@@ -44,11 +44,11 @@ static void master_teardown(MasterStage stage, const MasterConfig *config, GameS
             /* fall through */
         case STAGE_SYNC_SHM:
             shm_unmap_sync(sync);
-            shm_destroy_sync();
+            shm_unlink_sync();
             /* fall through */
         case STAGE_STATE_SHM:
             shm_unmap_state(state, config->width, config->height);
-            shm_destroy_state();
+            shm_unlink_state();
             break;
     }
 }

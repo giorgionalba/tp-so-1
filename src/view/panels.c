@@ -56,15 +56,15 @@ static void draw_bar_text(WINDOW *win, BarAlign align, attr_t style, const char 
     int col;
 
     switch (align) {
-    case BAR_CENTER:
-        col = (width - len) / 2;
-        break;
-    case BAR_RIGHT:
-        col = width - len - PANEL_TITLE_COL;
-        break;
-    default:
-        col = PANEL_TITLE_COL;
-        break;
+        case BAR_CENTER:
+            col = (width - len) / 2;
+            break;
+        case BAR_RIGHT:
+            col = width - len - PANEL_TITLE_COL;
+            break;
+        default:
+            col = PANEL_TITLE_COL;
+            break;
     }
 
     if (col < PANEL_BORDER) {
@@ -271,21 +271,21 @@ void panel_draw_status(WINDOW *win, const GameState *state, bool show_exit_hint)
     }
 }
 
-int board_panel_width(const GameState *state) {
+int panel_board_width(const GameState *state) {
     return state->width * BOARD_CELL_WIDTH + 2 * PANEL_BORDER;
 }
 
-int board_panel_height(const GameState *state) {
+int panel_board_height(const GameState *state) {
     return state->height + 2 * PANEL_BORDER;
 }
 
-int scoreboard_min_width(void) {
+int panel_scoreboard_min_width(void) {
     int table = COL_ID_WIDTH + COL_GAP + COL_NAME_WIDTH + COL_GAP + COL_SCORE_WIDTH + COL_GAP +
                 COL_MOVES_WIDTH + COL_GAP + COL_MOVES_WIDTH + COL_GAP + COL_POSITION_WIDTH +
                 COL_GAP + COL_STATE_WIDTH;
     return SCOREBOARD_TABLE_COL + table + PANEL_BORDER;
 }
 
-int scoreboard_min_height(const GameState *state) {
+int panel_scoreboard_min_height(const GameState *state) {
     return visible_player_count(state) + SCOREBOARD_CHROME_HEIGHT;
 }
