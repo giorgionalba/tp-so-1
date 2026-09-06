@@ -56,15 +56,15 @@ static void draw_bar_text(WINDOW *win, BarAlign align, attr_t style, const char 
     int col;
 
     switch (align) {
-    case BAR_CENTER:
-        col = (width - len) / 2;
-        break;
-    case BAR_RIGHT:
-        col = width - len - PANEL_TITLE_COL;
-        break;
-    default:
-        col = PANEL_TITLE_COL;
-        break;
+        case BAR_CENTER:
+            col = (width - len) / 2;
+            break;
+        case BAR_RIGHT:
+            col = width - len - PANEL_TITLE_COL;
+            break;
+        default:
+            col = PANEL_TITLE_COL;
+            break;
     }
 
     if (col < PANEL_BORDER) {
