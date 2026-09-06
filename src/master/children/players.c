@@ -1,5 +1,6 @@
 #include "players.h"
 
+#include "child_exec.h"
 #include "finish.h"
 #include "view.h"
 
@@ -9,7 +10,6 @@
 #include <string.h>
 #include <unistd.h>
 
-#define WIDTH_HEIGHT_STR_LEN 6
 #define PLAYER_ID_STR_LEN 4
 
 static const char *path_basename(const char *path) {
@@ -38,18 +38,10 @@ static _Noreturn void player_child_exec(const char *path, unsigned short width, 
 
     pipes_close_all(pipes, player_count);
 
-    char width_str[WIDTH_HEIGHT_STR_LEN];
-    char height_str[WIDTH_HEIGHT_STR_LEN];
     char id_str[PLAYER_ID_STR_LEN];
-    snprintf(width_str, sizeof(width_str), "%hu", width);
-    snprintf(height_str, sizeof(height_str), "%hu", height);
     snprintf(id_str, sizeof(id_str), "%hhu", id);
 
-    char *argv[] = {(char *)path, width_str, height_str, id_str, NULL};
-    execv(path, argv);
-
-    perror("execv");
-    _exit(EXIT_FAILURE);
+    child_exec_board_args(path, width, height, id_str);
 }
 
 int players_spawn(GameState *state, GameSync *sync, const char *player_paths[], PlayerPipe pipes[],
