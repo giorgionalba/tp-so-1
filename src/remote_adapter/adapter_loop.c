@@ -18,6 +18,7 @@ int adapter_run(GameState *state, GameSync *sync, unsigned char id, unsigned sho
 
     int result = 0;
     for (;;) {
+        
         if (sem_wait(&sync->player_turn[id]) == -1) {
             result = -1;
             break;
@@ -27,10 +28,7 @@ int adapter_run(GameState *state, GameSync *sync, unsigned char id, unsigned sho
             result = -1;
             break;
         }
-        /* Se copia el estado en vez de decidir con el lock tomado: decide_move
-         * puede implicar un round-trip TCP con el remote_player, y retener
-         * writer_mutex/state_mutex mientras dura la red congelaria al master
-         * (y a todos los demas jugadores) por tiempo indeterminado. */
+        
         memcpy(snapshot, state, snapshot_size);
         if (state_read_unlock(sync) == -1) {
             result = -1;

@@ -6,13 +6,9 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Cualquier fallo devuelve false, que para adapter_run es "no tengo
- * movimiento": el adapter termina de forma ordenada y el master lo ve como
- * cualquier jugador que se va (EOF en el pipe, jugador bloqueado). Asi una
- * caida del remote_player no cuelga ni rompe la partida del resto. */
+
 static bool tcp_decide_move(void *ctx, const GameState *state, unsigned char id, unsigned char *move) {
     RemoteProvider *remote = ctx;
-    /* El remote_player ya sabe que jugador es: se lo dijo el handshake. */
     (void)id;
 
     if (protocol_send_state(remote->fd, state) == -1) {

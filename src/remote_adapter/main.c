@@ -10,9 +10,6 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Deja lista la conexion con el remote_player: escucha en el puerto que le
- * corresponde a este id, espera a que se conecte y le manda el handshake.
- * Devuelve el fd de la conexion, o -1. */
 static int connect_to_remote_player(unsigned short width, unsigned short height, unsigned char id) {
     unsigned short port = protocol_port_for_id(id);
 
