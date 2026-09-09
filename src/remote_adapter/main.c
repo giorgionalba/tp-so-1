@@ -27,8 +27,6 @@ static int connect_to_remote_player(unsigned short width, unsigned short height,
     unsigned int accept_timeout = protocol_accept_timeout_sec();
     int fd = net_accept(listen_fd, accept_timeout);
     int saved_errno = errno;
-    /* Un solo remote_player por adapter: una vez aceptado, el socket de
-     * escucha no hace falta mas. */
     close(listen_fd);
     if (fd == -1) {
         if (saved_errno == ETIMEDOUT) {
