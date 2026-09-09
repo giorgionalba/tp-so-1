@@ -9,6 +9,7 @@
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
 
 static int connect_to_remote_player(unsigned short width, unsigned short height, unsigned char id) {
     unsigned short port = protocol_port_for_id(id);
@@ -28,7 +29,7 @@ static int connect_to_remote_player(unsigned short width, unsigned short height,
     int saved_errno = errno;
     /* Un solo remote_player por adapter: una vez aceptado, el socket de
      * escucha no hace falta mas. */
-    net_close(listen_fd);
+    close(listen_fd);
     if (fd == -1) {
         if (saved_errno == ETIMEDOUT) {
             fprintf(stderr, "remote_adapter: jugador %u sin remote_player tras %u segundos, termina\n",
@@ -42,7 +43,7 @@ static int connect_to_remote_player(unsigned short width, unsigned short height,
     RemoteHandshake handshake = {.width = width, .height = height, .id = id};
     if (protocol_send_handshake(fd, &handshake) == -1) {
         fprintf(stderr, "remote_adapter: no se pudo enviar el handshake (%s)\n", strerror(errno));
-        net_close(fd);
+        close(fd);
         return -1;
     }
 
@@ -96,7 +97,7 @@ int main(int argc, char *argv[]) {
         perror("adapter_run");
     }
 
-    net_close(fd);
+    close(fd);
     shm_unmap_sync(sync);
     shm_unmap_state(state, width, height);
     return result == -1 ? 1 : 0;

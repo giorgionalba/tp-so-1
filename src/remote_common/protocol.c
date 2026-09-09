@@ -18,7 +18,6 @@
 /* Cantidad de jugadores, mas los jugadores en si. */
 #define STATE_HEADER_MAX_SIZE (U8_WIRE_SIZE + MAX_PLAYERS * PLAYER_WIRE_SIZE)
 #define HANDSHAKE_WIRE_SIZE (U16_WIRE_SIZE + U16_WIRE_SIZE + U8_WIRE_SIZE)
-#define MOVE_WIRE_SIZE U8_WIRE_SIZE
 
 static void put_u8(unsigned char **cursor, unsigned char value) {
     **cursor = value;
@@ -163,9 +162,9 @@ int protocol_recv_state(int fd, GameState *state) {
 }
 
 int protocol_send_move(int fd, unsigned char move) {
-    return send_all(fd, &move, MOVE_WIRE_SIZE);
+    return send_all(fd, &move, U8_WIRE_SIZE);
 }
 
 int protocol_recv_move(int fd, unsigned char *move) {
-    return recv_all(fd, move, MOVE_WIRE_SIZE);
+    return recv_all(fd, move, U8_WIRE_SIZE);
 }

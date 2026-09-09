@@ -30,7 +30,7 @@ static int connect_and_handshake(const char *host, unsigned short port, unsigned
             if (protocol_recv_handshake(fd, handshake) == 0) {
                 return fd;
             }
-            net_close(fd);
+            close(fd);
         }
 
         if (waited >= timeout_sec) {
@@ -75,7 +75,7 @@ int main(int argc, char *argv[]) {
     GameState *state = malloc(game_state_size(handshake.width, handshake.height));
     if (state == NULL) {
         fprintf(stderr, "remote_player: no hay memoria para el tablero\n");
-        net_close(fd);
+        close(fd);
         return 1;
     }
     state->width = handshake.width;
@@ -111,6 +111,6 @@ int main(int argc, char *argv[]) {
     }
 
     free(state);
-    net_close(fd);
+    close(fd);
     return result == -1 ? 1 : 0;
 }

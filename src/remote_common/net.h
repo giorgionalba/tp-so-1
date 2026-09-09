@@ -19,9 +19,6 @@ int net_accept(int listen_fd, unsigned int timeout_sec);
 /* Conecta a host:port. host puede ser nombre o IP (v4 o v6). */
 int net_connect(const char *host, unsigned short port);
 
-
-void net_close(int fd);
-
 /* Envian/reciben exactamente len bytes, cubriendo envios y lecturas
  * parciales. Devuelven 0 si se completaron, -1 si no. Que el otro extremo
  * cierre la conexion se reporta como error con errno = ECONNRESET, para que

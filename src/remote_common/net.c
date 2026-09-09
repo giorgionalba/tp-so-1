@@ -7,7 +7,6 @@
 #include <stdio.h>
 #include <string.h>
 #include <sys/socket.h>
-#include <sys/types.h>
 #include <unistd.h>
 
 /* Un solo remote_player por adapter, asi que no hace falta mas backlog. */
@@ -54,7 +53,7 @@ int net_listen(unsigned short port) {
 }
 
 int net_accept(int listen_fd, unsigned int timeout_sec) {
-    struct pollfd waiting = {.fd = listen_fd, .events = POLLIN, .revents = 0};
+    struct pollfd waiting = {.fd = listen_fd, .events = POLLIN};
 
     for (;;) {
         int ready = poll(&waiting, 1, (int)(timeout_sec * MS_PER_SEC));
@@ -115,12 +114,6 @@ int net_connect(const char *host, unsigned short port) {
         errno = last_errno;
     }
     return fd;
-}
-
-void net_close(int fd) {
-    if (fd >= 0) {
-        close(fd);
-    }
 }
 
 int send_all(int fd, const void *buf, size_t len) {

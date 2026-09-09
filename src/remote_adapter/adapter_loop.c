@@ -2,7 +2,6 @@
 
 #include "sync.h"
 
-#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
@@ -12,13 +11,11 @@ int adapter_run(GameState *state, GameSync *sync, unsigned char id, unsigned sho
     size_t snapshot_size = game_state_size(width, height);
     GameState *snapshot = malloc(snapshot_size);
     if (snapshot == NULL) {
-        errno = ENOMEM;
         return -1;
     }
 
     int result = 0;
     for (;;) {
-        
         if (sem_wait(&sync->player_turn[id]) == -1) {
             result = -1;
             break;
@@ -28,7 +25,7 @@ int adapter_run(GameState *state, GameSync *sync, unsigned char id, unsigned sho
             result = -1;
             break;
         }
-        
+
         memcpy(snapshot, state, snapshot_size);
         if (state_read_unlock(sync) == -1) {
             result = -1;

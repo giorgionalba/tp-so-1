@@ -3,7 +3,6 @@
 
 #include "adapter_loop.h"
 
-
 typedef struct {
     int fd;
 } RemoteProvider;

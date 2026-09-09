@@ -6,7 +6,6 @@
 #include <stdio.h>
 #include <string.h>
 
-
 static bool tcp_decide_move(void *ctx, const GameState *state, unsigned char id, unsigned char *move) {
     RemoteProvider *remote = ctx;
     (void)id;
