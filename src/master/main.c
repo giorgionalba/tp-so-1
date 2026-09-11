@@ -14,11 +14,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/*
- * Etapas de la inicializacion del master, en orden. Cada una deja vivos los
- * recursos de las anteriores mas los propios, asi que nombran hasta donde llego
- * el arranque cuando algo falla.
- */
 typedef enum {
     STAGE_STATE_SHM,  /* shm del estado creada y mapeada */
     STAGE_SYNC_SHM,   /* + shm de sincronizacion */
@@ -27,11 +22,6 @@ typedef enum {
     STAGE_CHILDREN    /* + hijos forkeados */
 } MasterStage;
 
-/*
- * Libera en cascada desde la etapa alcanzada hasta la primera. Tener el orden
- * escrito una sola vez es el punto: antes cada camino de error repetia su
- * prefijo de la secuencia, y sumar un paso obligaba a revisar los siete.
- */
 static void master_teardown(MasterStage stage, const MasterConfig *config, GameState *state,
                              GameSync *sync, PlayerPipe pipes[], pid_t view_pid) {
     switch (stage) {
@@ -98,10 +88,6 @@ int main(int argc, char *argv[]) {
 
     if (players_spawn(state, sync, config.player_paths, pipes, state->player_count) == -1) {
         perror("players_spawn");
-        /*
-         * players_spawn ya cosecho a los hijos que habia alcanzado a crear, asi
-         * que aca no quedan procesos vivos: se entra por PIPES, no por CHILDREN.
-         */
         master_teardown(STAGE_PIPES, &config, state, sync, pipes, view_pid);
         return EXIT_FAILURE;
     }

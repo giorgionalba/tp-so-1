@@ -36,13 +36,13 @@ typedef struct {
 } UiStyle;
 
 static const UiStyle UI_STYLES[UI_ELEMENT_COUNT] = {
-    [UI_BORDER] = {240, COLOR_WHITE, A_DIM},      /* gris oscuro */
-    [UI_TITLE] = {51, COLOR_CYAN, A_BOLD},        /* cyan brillante */
-    [UI_HEADING] = {250, COLOR_WHITE, A_BOLD},    /* gris claro */
-    [UI_REWARD] = {244, COLOR_WHITE, A_DIM},      /* gris medio */
-    [UI_ALERT] = {196, COLOR_RED, A_BOLD},        /* rojo */
-    [UI_HINT] = {244, COLOR_WHITE, A_DIM},        /* gris medio */
-    [UI_WINNER] = {226, COLOR_YELLOW, A_BOLD},    /* amarillo */
+    [UI_BORDER] = {240, COLOR_WHITE, A_DIM},
+    [UI_TITLE] = {51, COLOR_CYAN, A_BOLD},
+    [UI_HEADING] = {250, COLOR_WHITE, A_BOLD},
+    [UI_REWARD] = {244, COLOR_WHITE, A_DIM},
+    [UI_ALERT] = {196, COLOR_RED, A_BOLD},
+    [UI_HINT] = {244, COLOR_WHITE, A_DIM},
+    [UI_WINNER] = {226, COLOR_YELLOW, A_BOLD},
 };
 
 #define PAIR_TRAIL_BASE 1
