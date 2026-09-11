@@ -58,9 +58,6 @@ int net_accept(int listen_fd, unsigned int timeout_sec) {
     for (;;) {
         int ready = poll(&waiting, 1, (int)(timeout_sec * MS_PER_SEC));
         if (ready == -1) {
-            if (errno == EINTR) {
-                continue;
-            }
             return -1;
         }
         if (ready == 0) {
@@ -125,9 +122,6 @@ int send_all(int fd, const void *buf, size_t len) {
          * error normal y no que SIGPIPE mate al proceso. */
         ssize_t written = send(fd, bytes + sent, len - sent, MSG_NOSIGNAL);
         if (written == -1) {
-            if (errno == EINTR) {
-                continue;
-            }
             return -1;
         }
         sent += (size_t)written;
@@ -143,9 +137,6 @@ int recv_all(int fd, void *buf, size_t len) {
     while (received < len) {
         ssize_t n = recv(fd, bytes + received, len - received, 0);
         if (n == -1) {
-            if (errno == EINTR) {
-                continue;
-            }
             return -1;
         }
         if (n == 0) {
