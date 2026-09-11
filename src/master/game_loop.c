@@ -106,10 +106,6 @@ static int service_ready_players(GameState *state, GameSync *sync, PlayerPipe pi
     for (unsigned char offset = 0; offset < player_count; offset++) {
         unsigned char id = (unsigned char)((round_start + offset) % player_count);
 
-        // read_fds es el snapshot de fds listos tomado antes de esta pasada (build_read_fds,
-        // previo al pselect): un jugador puede pasar a blocked durante la pasada como efecto
-        // secundario de procesar a otro (board_update_blocked_players). Rechequear blocked en
-        // vivo aca perderia ese movimiento, que ya esta pendiente en el pipe.
         if (!FD_ISSET(pipes[id].read_fd, read_fds)) {
             continue;
         }

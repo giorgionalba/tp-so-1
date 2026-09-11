@@ -13,9 +13,7 @@
 #define U16_WIRE_SIZE 2
 #define U32_WIRE_SIZE 4
 
-/* x, y, score y blocked de un jugador. */
 #define PLAYER_WIRE_SIZE (U16_WIRE_SIZE + U16_WIRE_SIZE + U32_WIRE_SIZE + U8_WIRE_SIZE)
-/* Cantidad de jugadores, mas los jugadores en si. */
 #define STATE_HEADER_MAX_SIZE (U8_WIRE_SIZE + MAX_PLAYERS * PLAYER_WIRE_SIZE)
 #define HANDSHAKE_WIRE_SIZE (U16_WIRE_SIZE + U16_WIRE_SIZE + U8_WIRE_SIZE)
 
@@ -60,10 +58,6 @@ static size_t board_size(const GameState *state) {
     return (size_t)state->width * (size_t)state->height;
 }
 
-/* Valor de una variable de entorno numerica; si no esta o no parsea, el
- * fallback. Se ignora en silencio un valor invalido a proposito: la partida
- * tiene que arrancar igual con el default, no fallar por una variable mal
- * escrita. */
 static unsigned short env_ushort_or(const char *name, unsigned short fallback) {
     const char *configured = getenv(name);
     unsigned short parsed;
@@ -128,7 +122,6 @@ int protocol_send_state(int fd, const GameState *state) {
         return -1;
     }
 
-    /* El tablero va tal cual: es un arreglo de bytes, sin endianness. */
     return send_all(fd, state->board, board_size(state));
 }
 

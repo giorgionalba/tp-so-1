@@ -10,16 +10,8 @@
 #include <string.h>
 #include <unistd.h>
 
-/* Cada cuanto se reintenta mientras el adapter todavia no esta listo. */
 #define CONNECT_RETRY_INTERVAL_SEC 1
 
-/* Conecta y completa el handshake, reintentando hasta timeout_sec.
- *
- * No alcanza con reintentar solo el connect: a traves de un tunel SSH el
- * connect local siempre tiene exito (lo acepta el ssh) aunque del otro lado
- * todavia no haya nadie escuchando, y el fallo recien aparece al no llegar el
- * handshake. Por eso se reintenta el par completo y se cierra el socket entre
- * intento e intento. */
 static int connect_and_handshake(const char *host, unsigned short port, unsigned int timeout_sec,
                                   RemoteHandshake *handshake) {
     unsigned int waited = 0;
@@ -34,7 +26,6 @@ static int connect_and_handshake(const char *host, unsigned short port, unsigned
         }
 
         if (waited >= timeout_sec) {
-            /* Se conserva el errno del ultimo intento. */
             return -1;
         }
         sleep(CONNECT_RETRY_INTERVAL_SEC);
@@ -42,9 +33,6 @@ static int connect_and_handshake(const char *host, unsigned short port, unsigned
     }
 }
 
-/* Decide movimientos para un remote_adapter que corre junto al master, tal vez
- * en otra maquina. Este proceso no ve la memoria compartida ni los semaforos
- * del juego: todo lo que sabe del tablero le llega por el socket. */
 int main(int argc, char *argv[]) {
     if (argc != 3) {
         fprintf(stderr, "Uso: %s <host> <puerto>\n", argv[0]);
@@ -69,9 +57,6 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    /* Copia local del estado, reconstruida en cada turno con lo que manda el
-     * adapter. Tiene la misma forma que la GameState del juego para poder
-     * reutilizar strategy_decide_move tal cual. */
     GameState *state = malloc(game_state_size(handshake.width, handshake.height));
     if (state == NULL) {
         fprintf(stderr, "remote_player: no hay memoria para el tablero\n");
@@ -87,8 +72,6 @@ int main(int argc, char *argv[]) {
     int result = 0;
     for (;;) {
         if (protocol_recv_state(fd, state) == -1) {
-            /* Al terminar la partida el adapter cierra la conexion, asi que
-             * esta es la salida normal y no un error. */
             fprintf(stderr, "remote_player: se cerro la conexion, fin de la partida (%s)\n",
                     strerror(errno));
             break;
