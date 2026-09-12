@@ -32,9 +32,7 @@ docker run --rm -v "$(pwd)":/work -w /work agodio/itba-so-multiarch:3.1 make
 docker run --rm -it -v "$(pwd)":/work -w /work agodio/itba-so-multiarch:3.1 bash
 ```
 
-La vista usa **ncurses** (permitido explícitamente por el enunciado). La imagen de la cátedra trae
-la librería pero no sus headers, así que hay que instalarlos una vez dentro del contenedor, antes
-de `make`:
+La vista usa **ncurses** . La imagen de la cátedra trae la librería pero no sus headers, así que hay que instalarlos una vez dentro del contenedor, antes de `make`:
 
 ```
 apt-get update && apt-get install -y libncurses-dev
@@ -56,15 +54,15 @@ contenedor.
 bin/master [-w width] [-h height] [-d delay] [-t timeout] [-s seed] [-v view] -p player1 [player2 ...]
 ```
 
-| Opción | Significado                                              | Default             |
-|--------|-----------------------------------------------------------|----------------------|
-| `-w`   | ancho del tablero                                          | `10`                |
-| `-h`   | alto del tablero                                            | `10`                |
-| `-d`   | ms de espera del master al imprimir el estado                | `200`               |
-| `-t`   | segundos sin movimientos válidos antes de terminar el juego | `10`                |
-| `-s`   | semilla para generar el tablero                              | `time(NULL)`        |
-| `-v`   | ruta del binario de la vista                                  | sin vista            |
-| `-p`   | rutas de los binarios de los jugadores (1 a 9, obligatoria)     | —                    |
+| Opción | Significado                                                 | Default      |
+| ------ | ----------------------------------------------------------- | ------------ |
+| `-w`   | ancho del tablero                                           | `10`         |
+| `-h`   | alto del tablero                                            | `10`         |
+| `-d`   | ms de espera del master al imprimir el estado               | `200`        |
+| `-t`   | segundos sin movimientos válidos antes de terminar el juego | `10`         |
+| `-s`   | semilla para generar el tablero                             | `time(NULL)` |
+| `-v`   | ruta del binario de la vista                                | sin vista    |
+| `-p`   | rutas de los binarios de los jugadores (1 a 9, obligatoria) | —            |
 
 Ejemplo, corriendo todo dentro del contenedor:
 
@@ -109,40 +107,11 @@ src/remote_adapter/     (bonus) adapter que se hace pasar por player ante el mas
 src/remote_player/      (bonus) jugador que corre en otra maquina, sin acceso a la memoria compartida
 ```
 
-El detalle de convenciones de código y de nombres ya vive en [CLAUDE.md](CLAUDE.md); acá se
-documentan las decisiones de diseño puntuales de este TP.
+Acá se documentan las decisiones de diseño puntuales de este TP.
 
 **Comunicación entre procesos.** El master es el único que crea y escribe los recursos
 compartidos (las dos memorias y los semáforos); la vista es de solo lectura y cada jugador lee el
-estado bajo el protocolo lector-escritor descrito más abajo. Vista de conjunto, antes de entrar en
-el detalle de cada protocolo:
-
-```mermaid
-flowchart TB
-    M(["master"])
-    V(["view"])
-    P0(["player 0"])
-    P1(["player 1..8"])
-
-    STATE["/game_state<br/>GameState: tablero + jugadores<br/>+ game_over / paused"]
-    SYNC["/game_sync<br/>GameSync: semaforos"]
-
-    M -->|"crea y escribe<br/>(unico escritor)"| STATE
-    M -->|"crea + sync_init()"| SYNC
-    V -->|"lee (solo lectura)"| STATE
-    P0 -->|"lee bajo<br/>state_read_lock"| STATE
-    P1 -->|"lee bajo<br/>state_read_lock"| STATE
-
-    P0 -->|"pipe anonimo<br/>write(move)"| M
-    P1 -->|"pipe anonimo<br/>write(move)"| M
-
-    M -.->|"view_notify / view_done"| V
-    M -.->|"player_turn[0]"| P0
-    M -.->|"player_turn[1..8]"| P1
-```
-
-Las líneas punteadas son semáforos (señalización pura, sin datos); las sólidas son memoria
-compartida o pipes, que sí llevan datos.
+estado bajo el protocolo lector-escritor descrito más abajo.
 
 **Movimientos.** Un movimiento es un `unsigned char` en `[0, 7]`: dirección `0` es "arriba" y las
 siguientes avanzan en sentido horario (`MOVE_DX`/`MOVE_DY` en `include/chompchamps.h`).
@@ -281,6 +250,14 @@ turno a un intercambio con un `remote_player` del otro lado de la red. **No se m
 los tres binarios obligatorios** ni el header compartido: el master no sabe que uno de sus
 "jugadores" está en otra máquina.
 
+**Implementado en la rama `bonus`** (no está mergeada a `main`: `git diff main...bonus` son solo
+los archivos nuevos de acá abajo más comentarios removidos en `src/master/game_loop.c`,
+`src/view/main.c` y `src/view/colors.c`, sin ningún cambio de lógica). El commit `ddcc379`
+(`refactor: quitar el retry de EINTR en net.c`) es el último que toca código del bonus; los commits
+del bonus en sí van de `b674ad0` a `ddcc379` (`git log b674ad0..ddcc379` para verlos todos). Para
+replicarlo: `git checkout bonus`, `make`, y las instrucciones de la sección "Ejecución" de este
+mismo bloque de Bonus, más abajo.
+
 Dos binarios nuevos:
 
 - **`bin/remote_adapter`**: corre junto al master (misma máquina, mismo contenedor). Recibe
@@ -311,7 +288,7 @@ conectarse, mientras que al `remote_player` sí se le puede pasar `host puerto`.
 
 **TCP es un stream de bytes, no de mensajes.** TCP entrega los bytes en orden y sin errores, pero
 **no preserva los límites de los `send()`**: un envío de 100 bytes puede llegar en dos lecturas de
-50, y una lectura puede juntar dos mensajes. La aplicación impone su propio *framing*. Acá se hace
+50, y una lectura puede juntar dos mensajes. La aplicación impone su propio _framing_. Acá se hace
 con campos de longitud conocida (el handshake son 5 bytes fijos; el header de estado se deriva de
 `player_count`; el tablero mide `width*height`), y `send_all`/`recv_all` iteran hasta completar la
 cantidad exacta de bytes, tolerando envíos y lecturas parciales.
@@ -331,12 +308,12 @@ máquina de estados:
    toda la partida. Con eso el player reserva el tablero y sabe qué jugador es.
 2. **Ciclo de turno**, síncrono: el adapter manda el snapshot del estado y **se bloquea esperando**
    la respuesta de 1 byte (el movimiento `0..7`, o `0xFF` = "sin movimiento válido"). Un
-   *round-trip* por turno.
+   _round-trip_ por turno.
 
 **Transparencia de ubicación (RPC).** La idea de fondo es la **llamada a procedimiento remoto**:
 "decidir un movimiento" era una llamada local (`strategy_decide_move`) y pasa a viajar por la red.
-Toda RPC tiene las mismas partes: *marshalling* de los argumentos (serializar el estado),
-transporte, ejecución remota, *marshalling* del resultado, *unmarshalling* y retorno. El
+Toda RPC tiene las mismas partes: _marshalling_ de los argumentos (serializar el estado),
+transporte, ejecución remota, _marshalling_ del resultado, _unmarshalling_ y retorno. El
 `MoveProvider` hace ese salto transparente para `adapter_run`, que no distingue local de remoto.
 
 **Concurrencia: no retener locks durante E/S de red.** Una sección crítica debe ser corta y
@@ -350,18 +327,9 @@ salir" de cualquier handler que después hace trabajo lento.
 de sus hijos, así que un adapter colgado lo cuelga a él y rompe la terminación del juego. El
 `accept` usa `poll()` con timeout; el `connect`+`handshake` se reintenta con una cota total (30s
 por defecto). Al agotarse, el adapter termina ordenadamente y el master lo ve como un jugador que
-se fue (EOF en el pipe). Es una garantía de *liveness*: el sistema siempre progresa hacia la
+se fue (EOF en el pipe). Es una garantía de _liveness_: el sistema siempre progresa hacia la
 terminación.
 
-**Manejo de desconexiones.**
-
-- `SIGPIPE`: escribir en un socket cuyo peer ya cerró dispara `SIGPIPE`, que por defecto mata el
-  proceso. `MSG_NOSIGNAL` en el `send()` lo convierte en un `EPIPE` común, tratable como cualquier
-  error.
-- EOF: `recv()` devuelve `0` cuando el peer cierra limpio; se traduce a `ECONNRESET` para tratar
-  "se desconectó" igual que cualquier otra caída.
-- `EINTR`: una syscall bloqueante interrumpida por una señal devuelve `EINTR`; los helpers de red
-  reintentan.
 - Cualquier fallo de red hace que `decide_move` devuelva `false`: el adapter corta ordenadamente y
   el resto de la partida sigue.
 
@@ -384,7 +352,7 @@ Consecuencia: bajo el master de la cátedra los puertos y timeouts quedan en sus
 
 **SSH port forwarding (dos máquinas).** Para conectar máquinas sin exponer puertos se usa un túnel
 SSH (`ssh -L puertoLocal:localhost:puertoRemoto host`): reenvía un puerto local a la otra punta por
-la conexión cifrada. Detalle que motivó reintentar el *handshake* y no solo el `connect`: a través
+la conexión cifrada. Detalle que motivó reintentar el _handshake_ y no solo el `connect`: a través
 del túnel el `connect` local **siempre** tiene éxito (lo completa el cliente SSH) aunque del otro
 lado todavía no escuche nadie; el fallo real recién aparece cuando no llega el handshake.
 
@@ -392,7 +360,7 @@ lado todavía no escuche nadie; el fallo real recién aparece cuando no llega el
 
 `src/remote_common/` no vive en `src/shared/` a propósito: ese directorio entra entero en master,
 view y player, que no usan sockets. El `remote_player` referencia `src/player/strategy.c` tal cual
-(vía Makefile, con un `-Isrc/player` *target-specific*), sin moverla ni duplicarla, para no tocar
+(vía Makefile, con un `-Isrc/player` _target-specific_), sin moverla ni duplicarla, para no tocar
 nada de lo obligatorio.
 
 ```mermaid
@@ -450,11 +418,11 @@ sequenceDiagram
 
 ### Formato de cable
 
-| Momento | Sentido | Contenido |
-|---------|---------|-----------|
-| Handshake (1 vez) | adapter → player | `width` (u16), `height` (u16), `id` (u8) |
-| Cada turno | adapter → player | `player_count` (u8); por jugador `x` (u16), `y` (u16), `score` (u32), `blocked` (u8); luego el tablero (`width*height` bytes con signo) |
-| Respuesta | player → adapter | 1 byte: `0..7` movimiento, `0xFF` = sin movimiento válido |
+| Momento           | Sentido          | Contenido                                                                                                                               |
+| ----------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Handshake (1 vez) | adapter → player | `width` (u16), `height` (u16), `id` (u8)                                                                                                |
+| Cada turno        | adapter → player | `player_count` (u8); por jugador `x` (u16), `y` (u16), `score` (u32), `blocked` (u8); luego el tablero (`width*height` bytes con signo) |
+| Respuesta         | player → adapter | 1 byte: `0..7` movimiento, `0xFF` = sin movimiento válido                                                                               |
 
 Los `u16`/`u32` viajan en network byte order. No se envía `GameState` en crudo: se serializa campo
 por campo para no depender del padding ni del tamaño de los tipos de cada arquitectura.
@@ -462,7 +430,7 @@ por campo para no depender del padding ni del tamaño de los tipos de cada arqui
 ### Ejecución
 
 Los timeouts y la base de puertos son configurables por variable de entorno (solo bajo nuestro
-master; ver *Herencia en fork/exec*): `CHOMPCHAMPS_PORT_BASE` (default `9000`),
+master; ver _Herencia en fork/exec_): `CHOMPCHAMPS_PORT_BASE` (default `9000`),
 `CHOMPCHAMPS_ACCEPT_TIMEOUT` y `CHOMPCHAMPS_CONNECT_TIMEOUT` (default `30` segundos).
 
 Una sola máquina (todo en el mismo contenedor, vía `docker exec`):
@@ -493,18 +461,6 @@ bin/remote_player 127.0.0.1 9000 &
 bin/remote_player 127.0.0.1 9001 &
 ```
 
-### Pruebas
-
-- Build sin warnings dentro del contenedor de la cátedra.
-- Contra `spec/ChompChamps` con 1 y con 3 jugadores remotos (más la vista): todos terminan en `0`,
-  sin mensajes de violación de protocolo, con el mismo score que daba la estrategia local.
-- Matar un `remote_player` a mitad de partida deja al resto jugando y cierra limpio.
-- Valgrind (`--leak-check=full --show-leak-kinds=all --track-fds=yes --trace-children=yes`) sin
-  errores, sin leaks y sin descriptores colgados en los cinco procesos.
-- El escenario de dos máquinas se verificó con `socat` simulando el túnel SSH, arrancando el player
-  10s antes que el master.
-- Diff vacío contra `main` en `src/master/`, `src/view/`, `src/player/` e `include/`.
-
 ## Limitaciones
 
 - El jugador automático (`strategy_decide_move` en `src/player/strategy.c`) usa una heurística
@@ -520,10 +476,18 @@ bin/remote_player 127.0.0.1 9001 &
 - Los chequeos de consistencia de protocolo que hace el master de referencia (los mensajes tipo
   "View must sem_post(B)") no están replicados en nuestro master: el enunciado aclara
   explícitamente que no es necesario implementarlos.
-- No se corrió PVS-Studio: no está disponible en la imagen `agodio/itba-so-multiarch:3.1` ni se
-  cuenta con licencia para correrlo aparte. Sí se corrió Valgrind (`--leak-check=full
-  --show-leak-kinds=all --track-fds=yes --trace-children=yes`) sobre los tres binarios dentro del
-  contenedor de la cátedra, sin errores.
+- **(bonus)** La configuración por variable de entorno (`CHOMPCHAMPS_PORT_BASE` y los timeouts)
+  solo funciona lanzando el `remote_adapter` con nuestro propio master. Bajo `spec/ChompChamps`
+  quedan fijos en su default (`9000 + id`, 30s) — ver _Problemas encontrados_.
+- **(bonus)** Un solo `remote_player` por `remote_adapter`, sin reconexión. Si se cae a mitad de
+  partida, ese jugador termina y nadie puede tomar su lugar en la misma partida.
+- **(bonus)** Mezclar jugadores locales y remotos en la misma partida es posible pero injusto: el
+  local decide al instante, el remoto paga un _round-trip_ TCP por turno. Verificado en pruebas
+  locales (sin latencia de red real de por medio): el local llega a hacer entre 2 y 3 veces más
+  movimientos válidos que el remoto en la misma partida. Con dos máquinas de verdad la diferencia
+  sería peor.
+- **(bonus)** El canal TCP no tiene autenticación ni cifrado: el primero que se conecta al puerto
+  del adapter es aceptado como su `remote_player` (backlog de 1), sin verificar identidad.
 
 ## Problemas encontrados y soluciones
 
@@ -548,13 +512,22 @@ bin/remote_player 127.0.0.1 9001 &
   modificar el string de entrada, pero `player_paths` apunta directamente a `argv` del master, que
   no se debe mutar. Se resolvió con una implementación propia (`path_basename` en
   `src/master/players.c`) que solo lee el string.
-- **Dos contenedores en paralelo no comparten memoria compartida.** Cada `docker run` aislado
-  arranca con su propio `/dev/shm`, así que correr `master` y `view`/`player` en terminales
-  separadas con `docker run` distintos no funciona: hace falta `--ipc=host` en ambos o correr todo
-  con `docker exec` sobre el mismo contenedor.
+- **(bonus) Un `accept()` sin cota cuelga al master.** Si nadie conecta al `remote_player` de un
+  adapter, un `accept()` bloqueante espera para siempre — pero el master hace `waitpid` de sus
+  hijos al terminar, así que un adapter colgado lo cuelga a él también. Se resolvió con `poll()` con timeout antes del `accept`, configurable por
+  `CHOMPCHAMPS_ACCEPT_TIMEOUT`.
+- **(bonus) Un `connect()` a través de un túnel SSH miente.** El cliente SSH acepta la conexión
+  local aunque del otro lado todavía no haya nadie escuchando; el fallo real recién aparece cuando
+  no llega el handshake. Reintentar solo el `connect()` no alcanzaba —el `remote_player` se
+  "conectaba" bien y se quedaba esperando un handshake que nunca iba a llegar—, así que se reintenta
+  el par `connect()` + handshake completo, no cada uno por separado.
+- **(bonus) `execve()` con `envp` vacío bajo el master de referencia.** Las variables
+  `CHOMPCHAMPS_*` andan con nuestro propio master (`execv`, hereda `environ`) pero no con
+  `spec/ChompChamps` (`execve` con `envp` vacío, verificado con un binario espía que reportó 0
+  variables recibidas), consistente con que además baja de privilegios con `setuid` antes de
+  ejecutar binarios ajenos. Ver _Limitaciones_.
 
 ## Referencias
 
 - Master de referencia de la cátedra: `spec/ChompChamps` (no versionado). Ante una discrepancia
   entre el enunciado y ese binario, prevalece el binario, salvo error reconocido por la cátedra.
-- Convenciones de código y de git de este repo: [CLAUDE.md](CLAUDE.md).
