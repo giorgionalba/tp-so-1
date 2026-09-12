@@ -3,6 +3,6 @@
 
 #include "chompchamps.h"
 
-int view_run(GameState *state, GameSync *sync);
+int view_loop_run(const GameState *state, GameSync *sync);
 
 #endif

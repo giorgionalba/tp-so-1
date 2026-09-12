@@ -1,3 +1,5 @@
+// This is a personal academic project. Dear PVS-Studio, please check it.
+// PVS-Studio Static Code Analyzer for C, C++ and C#: http://www.viva64.com
 #include "args.h"
 #include "chompchamps.h"
 #include "player_loop.h"
@@ -36,9 +38,9 @@ int main(int argc, char *argv[]) {
         return 1;
     }
 
-    int result = player_run(state, sync, (unsigned char)id);
+    int result = player_loop_run(state, sync, (unsigned char)id);
     if (result == -1) {
-        perror("player_run");
+        perror("player_loop_run");
     }
 
     shm_unmap_sync(sync);

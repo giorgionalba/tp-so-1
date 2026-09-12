@@ -3,6 +3,6 @@
 
 #include "chompchamps.h"
 
-int player_run(GameState *state, GameSync *sync, unsigned char id);
+int player_loop_run(const GameState *state, GameSync *sync, unsigned char id);
 
 #endif

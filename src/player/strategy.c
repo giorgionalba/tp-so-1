@@ -1,3 +1,5 @@
+// This is a personal academic project. Dear PVS-Studio, please check it.
+// PVS-Studio Static Code Analyzer for C, C++ and C#: http://www.viva64.com
 #include "strategy.h"
 
 bool strategy_decide_move(const GameState *state, unsigned char id, unsigned char *move) {

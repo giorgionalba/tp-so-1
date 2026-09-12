@@ -1,7 +1,8 @@
+// This is a personal academic project. Dear PVS-Studio, please check it.
+// PVS-Studio Static Code Analyzer for C, C++ and C#: http://www.viva64.com
 #include "game_loop.h"
 
 #include "board.h"
-#include "player_turn.h"
 #include "signals.h"
 #include "timespec_util.h"
 #include "view_sync.h"
@@ -58,7 +59,7 @@ static int handle_move_request(GameState *state, GameSync *sync, unsigned char i
         return -1;
     }
 
-    if (player_turn_release(sync, id) == -1) {
+    if (sem_post(&sync->player_turn[id]) == -1) {
         return -1;
     }
 

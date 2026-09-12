@@ -21,13 +21,13 @@ int adapter_run(GameState *state, GameSync *sync, unsigned char id, unsigned sho
             break;
         }
 
-        if (state_read_lock(sync) == -1) {
+        if (state_reader_lock(sync) == -1) {
             result = -1;
             break;
         }
 
         memcpy(snapshot, state, snapshot_size);
-        if (state_read_unlock(sync) == -1) {
+        if (state_reader_unlock(sync) == -1) {
             result = -1;
             break;
         }

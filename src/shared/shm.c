@@ -1,3 +1,5 @@
+// This is a personal academic project. Dear PVS-Studio, please check it.
+// PVS-Studio Static Code Analyzer for C, C++ and C#: http://www.viva64.com
 #include "shm.h"
 
 #include <errno.h>
@@ -94,10 +96,10 @@ void shm_unmap_sync(GameSync *sync) {
     }
 }
 
-void shm_destroy_state(void) {
+void shm_unlink_state(void) {
     shm_unlink(SHM_STATE_NAME);
 }
 
-void shm_destroy_sync(void) {
+void shm_unlink_sync(void) {
     shm_unlink(SHM_SYNC_NAME);
 }

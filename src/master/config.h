@@ -11,7 +11,7 @@ typedef struct {
     unsigned int seed;
     const char *view_path;
     const char *player_paths[MAX_PLAYERS];
-    int player_count;
+    unsigned char player_count;
 } MasterConfig;
 
 int parse_master_args(int argc, char *argv[], MasterConfig *config);
