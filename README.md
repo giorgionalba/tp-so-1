@@ -8,10 +8,14 @@ binarios en C que se coordinan vía memoria compartida, semáforos POSIX y pipes
   master lo notifica.
 - **player** (`bin/player`): proceso que decide y envía movimientos sobre el tablero.
 
+Además, el [bonus](#bonus-jugadores-remotos) agrega dos binarios (`bin/remote_adapter` y
+`bin/remote_player`) para correr jugadores en otra máquina, comunicándose por TCP en vez de por la
+memoria compartida.
+
 ## Compilación
 
 ```
-make          # compila bin/master, bin/view, bin/player
+make          # compila los 3 binarios obligatorios y los 2 del bonus (bin/remote_adapter, bin/remote_player)
 make clean    # borra bin/ y obj/
 ```
 
@@ -28,9 +32,7 @@ docker run --rm -v "$(pwd)":/work -w /work agodio/itba-so-multiarch:3.1 make
 docker run --rm -it -v "$(pwd)":/work -w /work agodio/itba-so-multiarch:3.1 bash
 ```
 
-La vista usa **ncurses** (permitido explícitamente por el enunciado). La imagen de la cátedra trae
-la librería pero no sus headers, así que hay que instalarlos una vez dentro del contenedor, antes
-de `make`:
+La vista usa **ncurses** . La imagen de la cátedra trae la librería pero no sus headers, así que hay que instalarlos una vez dentro del contenedor, antes de `make`:
 
 ```
 apt-get update && apt-get install -y libncurses-dev
@@ -52,15 +54,15 @@ contenedor.
 bin/master [-w width] [-h height] [-d delay] [-t timeout] [-s seed] [-v view] -p player1 [player2 ...]
 ```
 
-| Opción | Significado                                              | Default             |
-|--------|-----------------------------------------------------------|----------------------|
-| `-w`   | ancho del tablero                                          | `10`                |
-| `-h`   | alto del tablero                                            | `10`                |
-| `-d`   | ms de espera del master al imprimir el estado                | `200`               |
-| `-t`   | segundos sin movimientos válidos antes de terminar el juego | `10`                |
-| `-s`   | semilla para generar el tablero                              | `time(NULL)`        |
-| `-v`   | ruta del binario de la vista                                  | sin vista            |
-| `-p`   | rutas de los binarios de los jugadores (1 a 9, obligatoria)     | —                    |
+| Opción | Significado                                                 | Default      |
+| ------ | ----------------------------------------------------------- | ------------ |
+| `-w`   | ancho del tablero                                           | `10`         |
+| `-h`   | alto del tablero                                            | `10`         |
+| `-d`   | ms de espera del master al imprimir el estado               | `200`        |
+| `-t`   | segundos sin movimientos válidos antes de terminar el juego | `10`         |
+| `-s`   | semilla para generar el tablero                             | `time(NULL)` |
+| `-v`   | ruta del binario de la vista                                | sin vista    |
+| `-p`   | rutas de los binarios de los jugadores (1 a 9, obligatoria) | —            |
 
 Ejemplo, corriendo todo dentro del contenedor:
 
@@ -100,42 +102,16 @@ src/master/             logica especifica del master
 src/master/children/    spawn, pipes y espera final de los procesos hijos (jugadores y vista)
 src/view/               logica especifica de la vista
 src/player/             logica especifica del jugador
+src/remote_common/      (bonus) codigo de red comun a remote_adapter y remote_player (sockets + formato de cable)
+src/remote_adapter/     (bonus) adapter que se hace pasar por player ante el master y delega por TCP
+src/remote_player/      (bonus) jugador que corre en otra maquina, sin acceso a la memoria compartida
 ```
 
-El detalle de convenciones de código y de nombres ya vive en [CLAUDE.md](CLAUDE.md); acá se
-documentan las decisiones de diseño puntuales de este TP.
+Acá se documentan las decisiones de diseño puntuales de este TP.
 
 **Comunicación entre procesos.** El master es el único que crea y escribe los recursos
 compartidos (las dos memorias y los semáforos); la vista es de solo lectura y cada jugador lee el
-estado bajo el protocolo lector-escritor descrito más abajo. Vista de conjunto, antes de entrar en
-el detalle de cada protocolo:
-
-```mermaid
-flowchart TB
-    M(["master"])
-    V(["view"])
-    P0(["player 0"])
-    P1(["player 1..8"])
-
-    STATE["/game_state<br/>GameState: tablero + jugadores<br/>+ game_over / paused"]
-    SYNC["/game_sync<br/>GameSync: semaforos"]
-
-    M -->|"crea y escribe<br/>(unico escritor)"| STATE
-    M -->|"crea + sync_init()"| SYNC
-    V -->|"lee (solo lectura)"| STATE
-    P0 -->|"lee bajo<br/>state_read_lock"| STATE
-    P1 -->|"lee bajo<br/>state_read_lock"| STATE
-
-    P0 -->|"pipe anonimo<br/>write(move)"| M
-    P1 -->|"pipe anonimo<br/>write(move)"| M
-
-    M -.->|"view_notify / view_done"| V
-    M -.->|"player_turn[0]"| P0
-    M -.->|"player_turn[1..8]"| P1
-```
-
-Las líneas punteadas son semáforos (señalización pura, sin datos); las sólidas son memoria
-compartida o pipes, que sí llevan datos.
+estado bajo el protocolo lector-escritor descrito más abajo.
 
 **Movimientos.** Un movimiento es un `unsigned char` en `[0, 7]`: dirección `0` es "arriba" y las
 siguientes avanzan en sentido horario (`MOVE_DX`/`MOVE_DY` en `include/chompchamps.h`).
@@ -261,52 +237,229 @@ stateDiagram-v2
     end note
 ```
 
-**Terminación ante un error interno del master.** Además de las tres formas normales de terminar
-(timeout, todos los jugadores bloqueados o `SIGTERM`), el master puede encontrarse con un error del
-que no se puede recuperar: un `pselect` que falla con algo distinto de `EINTR`, un semáforo que
-devuelve error, un `clock_gettime` que falla. Ahí el juego no terminó, pero los hijos siguen vivos y
-bloqueados esperando su turno, así que hay que sacarlos de ese estado antes de destruir la memoria
-compartida y los semáforos.
-
-La primera implementación los mataba con `SIGKILL`. Se reemplazó por un cierre ordenado
-(`finish_abort_children`, en `src/master/children/finish.c`) siguiendo la indicación de la cátedra
-ante esta consulta puntual: a un hijo al que se mata con `SIGKILL` no se le da chance de liberar lo
-que mapeó, mientras que a uno al que se le avisa termina su propio `main` y limpia solo. El cierre
-hace tres cosas:
-
-1. pone `game_over` en `true`, que es la forma que ya tiene el protocolo de avisarle a cualquier
-   hijo que no hay más partida;
-2. cierra la punta de lectura de todos los pipes, así el jugador que igual llegue a escribir un
-   movimiento recibe `EPIPE` en vez de quedarse esperando a un master que no lo va a leer nunca más;
-3. hace un `sem_post` por hijo (`player_turn[id]` de cada jugador vivo, `view_notify` para la vista)
-   para despertar al que ya estaba dormido en su semáforo.
-
-Recién después los espera con `waitpid`, igual que en una terminación normal, y ahí sí libera todo:
-no quedan zombies ni recursos sin destruir. El master termina con `EXIT_FAILURE`.
-
-`game_over` se escribe sin tomar el writer lock, a propósito: el master puede estar abortando
-justamente porque un semáforo falló, y esperar un lock del que no se puede confiar lo colgaría para
-siempre. Es un `bool` que los hijos solo leen para saber si sigue habiendo partida, y el master
-sigue siendo el único que lo escribe.
-
-Del lado del jugador, esto exige ignorar `SIGPIPE` (`ignore_sigpipe` en
-`src/player/player_loop.c`): con la acción por defecto, escribir en un pipe sin lector mata al
-proceso antes de que pueda liberar nada. Ignorada la señal, ese `write` falla con `EPIPE`, el
-jugador lo interpreta como "el master se fue" y termina normalmente con código 0. Esto también lo
-cubre si el master muere de golpe por cualquier otro motivo, propio o de referencia.
-
-El master de la cátedra no contempla este caso —ante ciertos errores internos termina abruptamente y
-puede dejar hijos sin cosechar—, así que acá no se replica su comportamiento: la cátedra confirmó
-que el cierre ordenado es lo esperado.
-
 **Parseo de argumentos.** `parse_ushort`/`parse_uint` (en `src/shared/args.c`) son la base común
 para toda opción numérica de `master`, `view` y `player`; validan explícitamente que no haya signo,
 basura al final del string ni overflow (algo que `strtoul` sola no garantiza).
 
-## Bonus
+## Bonus: jugadores remotos
 
-No se implementó bonus en esta entrega: el repo cubre la funcionalidad mandatoria completa, sin
-una rama de bonus aparte.
+Se implementó el bonus de **jugadores remotos**: correr un jugador en otra máquina, que se comunica
+con el master por **TCP** en lugar de por la memoria compartida. La pieza central es el
+`remote_adapter`, que ante el master se comporta exactamente como un `bin/player` y traduce cada
+turno a un intercambio con un `remote_player` del otro lado de la red. **No se modificó ninguno de
+los tres binarios obligatorios** ni el header compartido: el master no sabe que uno de sus
+"jugadores" está en otra máquina.
+
+**Implementado en la rama `bonus`** (no está mergeada a `main`: `git diff main...bonus` son solo
+los archivos nuevos de acá abajo más comentarios removidos en `src/master/game_loop.c`,
+`src/view/main.c` y `src/view/colors.c`, sin ningún cambio de lógica). El commit `ddcc379`
+(`refactor: quitar el retry de EINTR en net.c`) es el último que toca código del bonus; los commits
+del bonus en sí van de `b674ad0` a `ddcc379` (`git log b674ad0..ddcc379` para verlos todos). Para
+replicarlo: `git checkout bonus`, `make`, y las instrucciones de la sección "Ejecución" de este
+mismo bloque de Bonus, más abajo.
+
+Dos binarios nuevos:
+
+- **`bin/remote_adapter`**: corre junto al master (misma máquina, mismo contenedor). Recibe
+  `ancho alto id` por argv, se adjunta a `GameState`/`GameSync`, espera su turno en
+  `player_turn[id]` y escribe el movimiento por `stdout` — indistinguible de `bin/player`. La
+  diferencia es que no decide el movimiento: se lo pide por TCP al `remote_player`.
+- **`bin/remote_player`**: corre en la otra máquina. Recibe `host puerto` por argv. **No toca la
+  memoria compartida ni los semáforos** (no incluye ni linkea `shm`/`sync`): todo lo que sabe del
+  tablero le llega por el socket. Reconstruye una `GameState` local en cada turno para reusar
+  `strategy_decide_move` sin cambios.
+
+### Conceptos teóricos
+
+**Patrón Adapter (GoF, estructural).** Un adapter envuelve un objeto con la interfaz que el cliente
+espera, para que dos interfaces incompatibles colaboren. Acá el cliente es el master, que sabe
+hablar con "un player" (proceso hijo con un contrato fijo: argv, adjuntarse a la SHM, esperar en
+`player_turn[id]`, escribir por `stdout`). El objeto adaptado es un jugador que solo habla TCP. El
+`remote_adapter` implementa el contrato del player hacia el master y lo traduce a la conversación de
+red hacia el `remote_player`. `adapter_run` depende de una interfaz `MoveProvider`
+(`decide_move(ctx, estado, id, *out)`), no de una implementación concreta: se le puede inyectar una
+estrategia local o el provider TCP sin tocar el bucle (inversión de dependencias).
+
+**Modelo cliente-servidor y sockets TCP.** La API de sockets de Berkeley: el servidor hace
+`socket()` + `bind()` (fijar puerto) + `listen()` (apertura pasiva) + `accept()`; el cliente hace
+`socket()` + `connect()` (apertura activa). Quién es servidor es una decisión de diseño: acá el
+**adapter es el servidor** porque el master le fija el argv y no hay forma de pasarle a dónde
+conectarse, mientras que al `remote_player` sí se le puede pasar `host puerto`.
+
+**TCP es un stream de bytes, no de mensajes.** TCP entrega los bytes en orden y sin errores, pero
+**no preserva los límites de los `send()`**: un envío de 100 bytes puede llegar en dos lecturas de
+50, y una lectura puede juntar dos mensajes. La aplicación impone su propio _framing_. Acá se hace
+con campos de longitud conocida (el handshake son 5 bytes fijos; el header de estado se deriva de
+`player_count`; el tablero mide `width*height`), y `send_all`/`recv_all` iteran hasta completar la
+cantidad exacta de bytes, tolerando envíos y lecturas parciales.
+
+**Serialización y byte order de red.** No se manda la struct `GameState` en crudo. El layout de una
+struct en memoria depende del **padding** que mete el compilador, del **tamaño de los tipos** y del
+**endianness** (orden de los bytes de un entero multibyte) — dos máquinas pueden no coincidir en
+nada de eso. La solución es un **formato de cable** explícito, serializado campo por campo, con los
+enteros multibyte en **network byte order** (big-endian, el estándar de Internet: `htons`/`htonl`
+al enviar, `ntohs`/`ntohl` al recibir). El tablero son bytes con signo, no tiene endianness, y va
+tal cual.
+
+**Protocolo de aplicación: handshake + request/response.** Sobre el stream se define una pequeña
+máquina de estados:
+
+1. **Handshake**, una vez al conectar (`adapter → player`): ancho, alto e id, que no cambian en
+   toda la partida. Con eso el player reserva el tablero y sabe qué jugador es.
+2. **Ciclo de turno**, síncrono: el adapter manda el snapshot del estado y **se bloquea esperando**
+   la respuesta de 1 byte (el movimiento `0..7`, o `0xFF` = "sin movimiento válido"). Un
+   _round-trip_ por turno.
+
+**Transparencia de ubicación (RPC).** La idea de fondo es la **llamada a procedimiento remoto**:
+"decidir un movimiento" era una llamada local (`strategy_decide_move`) y pasa a viajar por la red.
+Toda RPC tiene las mismas partes: _marshalling_ de los argumentos (serializar el estado),
+transporte, ejecución remota, _marshalling_ del resultado, _unmarshalling_ y retorno. El
+`MoveProvider` hace ese salto transparente para `adapter_run`, que no distingue local de remoto.
+
+**Concurrencia: no retener locks durante E/S de red.** Una sección crítica debe ser corta y
+**nunca bloquearse en E/S de latencia no acotada**. Si el adapter retuviera `writer_mutex`/
+`state_mutex` durante el round-trip TCP, congelaría al master y a todos los jugadores por lo que
+tarde la red (segundos, o para siempre si el player murió). Por eso `adapter_run` **copia el estado
+a un buffer propio bajo el lock, lo suelta, y recién entonces habla por red** — el mismo "copiar y
+salir" de cualquier handler que después hace trabajo lento.
+
+**Esperas acotadas.** Ningún `accept`/`connect`/`recv` espera para siempre: el master hace `wait()`
+de sus hijos, así que un adapter colgado lo cuelga a él y rompe la terminación del juego. El
+`accept` usa `poll()` con timeout; el `connect`+`handshake` se reintenta con una cota total (30s
+por defecto). Al agotarse, el adapter termina ordenadamente y el master lo ve como un jugador que
+se fue (EOF en el pipe). Es una garantía de _liveness_: el sistema siempre progresa hacia la
+terminación.
+
+- Cualquier fallo de red hace que `decide_move` devuelva `false`: el adapter corta ordenadamente y
+  el resto de la partida sigue.
+
+**`TIME_WAIT` y `SO_REUSEADDR`.** Al cerrar una conexión TCP, el extremo que cierra activo deja el
+par (IP, puerto) en `TIME_WAIT` unos segundos para absorber segmentos rezagados. Sin
+`SO_REUSEADDR`, volver a hacer `bind()` en ese puerto durante esa ventana falla con `EADDRINUSE` —
+molesto al reencender el adapter entre partidas. La opción habilita el rebind.
+
+**Puerto derivado del id.** El master le fija el argv al adapter (`ancho alto id`), así que no
+puede recibir un puerto por línea de comandos: lo calcula como `9000 + id`. La base se puede
+cambiar con la variable de entorno `CHOMPCHAMPS_PORT_BASE`.
+
+**Herencia en `fork`/`exec`.** Un hijo hereda los descriptores abiertos y, según la variante de
+`exec`, el entorno: `execv` propaga `environ`, `execve` recibe un `envp` explícito. Nuestro master
+usa `execv`, así que las variables `CHOMPCHAMPS_*` exportadas antes de correrlo llegan al adapter.
+`spec/ChompChamps` usa `execve` con `envp` vacío — deliberado, va con su `setuid`: al lanzar
+binarios ajenos bajo otro UID, limpiar el entorno evita inyecciones tipo `LD_PRELOAD`.
+Consecuencia: bajo el master de la cátedra los puertos y timeouts quedan en sus defaults
+(`9000 + id`, 30s), no son configurables.
+
+**SSH port forwarding (dos máquinas).** Para conectar máquinas sin exponer puertos se usa un túnel
+SSH (`ssh -L puertoLocal:localhost:puertoRemoto host`): reenvía un puerto local a la otra punta por
+la conexión cifrada. Detalle que motivó reintentar el _handshake_ y no solo el `connect`: a través
+del túnel el `connect` local **siempre** tiene éxito (lo completa el cliente SSH) aunque del otro
+lado todavía no escuche nadie; el fallo real recién aparece cuando no llega el handshake.
+
+### Arquitectura
+
+`src/remote_common/` no vive en `src/shared/` a propósito: ese directorio entra entero en master,
+view y player, que no usan sockets. El `remote_player` referencia `src/player/strategy.c` tal cual
+(vía Makefile, con un `-Isrc/player` _target-specific_), sin moverla ni duplicarla, para no tocar
+nada de lo obligatorio.
+
+```mermaid
+flowchart LR
+    subgraph maquinaA ["maquina A -- contenedor con el master"]
+        M(["master"])
+        V(["view"])
+        RA0(["remote_adapter<br/>player 0"])
+        RA1(["remote_adapter<br/>player 1"])
+        SHM["/game_state + /game_sync"]
+        M --- SHM
+        V --- SHM
+        RA0 --- SHM
+        RA1 --- SHM
+        RA0 -->|"pipe: move"| M
+        RA1 -->|"pipe: move"| M
+        M -.->|"player_turn[0]"| RA0
+        M -.->|"player_turn[1]"| RA1
+    end
+    subgraph maquinaB ["maquina B"]
+        RP0(["remote_player"])
+        RP1(["remote_player"])
+    end
+    RP0 <-->|"TCP :9000"| RA0
+    RP1 <-->|"TCP :9001"| RA1
+```
+
+El `remote_adapter` habla con el master igual que cualquier player (SHM + semáforos + pipe) y es a
+la vez servidor TCP para su `remote_player`. Un turno de punta a punta:
+
+```mermaid
+sequenceDiagram
+    participant M as "master"
+    participant A as "remote_adapter (player id)"
+    participant P as "remote_player"
+
+    Note over A,P: una sola vez, al conectar
+    P->>A: connect() (reintenta hasta 30s)
+    A->>P: handshake: ancho, alto, id
+
+    Note over M,P: se repite en cada turno
+    M->>A: sem_post(player_turn[id])
+    A->>A: state_read_lock / memcpy(snapshot) / state_read_unlock
+    A->>P: estado serializado (jugadores + tablero, network order)
+    P->>P: strategy_decide_move(snapshot, id)
+    P->>A: 1 byte: movimiento 0..7, o 0xFF = sin movimiento
+    A->>M: write(stdout, move)
+    M->>M: aplica el movimiento
+    M->>A: sem_post(player_turn[id])
+
+    Note over A,P: al terminar la partida
+    A->>P: close(socket)
+    P->>P: recv() devuelve EOF, termina 0
+```
+
+### Formato de cable
+
+| Momento           | Sentido          | Contenido                                                                                                                               |
+| ----------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Handshake (1 vez) | adapter → player | `width` (u16), `height` (u16), `id` (u8)                                                                                                |
+| Cada turno        | adapter → player | `player_count` (u8); por jugador `x` (u16), `y` (u16), `score` (u32), `blocked` (u8); luego el tablero (`width*height` bytes con signo) |
+| Respuesta         | player → adapter | 1 byte: `0..7` movimiento, `0xFF` = sin movimiento válido                                                                               |
+
+Los `u16`/`u32` viajan en network byte order. No se envía `GameState` en crudo: se serializa campo
+por campo para no depender del padding ni del tamaño de los tipos de cada arquitectura.
+
+### Ejecución
+
+Los timeouts y la base de puertos son configurables por variable de entorno (solo bajo nuestro
+master; ver _Herencia en fork/exec_): `CHOMPCHAMPS_PORT_BASE` (default `9000`),
+`CHOMPCHAMPS_ACCEPT_TIMEOUT` y `CHOMPCHAMPS_CONNECT_TIMEOUT` (default `30` segundos).
+
+Una sola máquina (todo en el mismo contenedor, vía `docker exec`):
+
+```
+# master con dos jugadores remotos + vista
+bin/master -w 10 -h 10 -v bin/view -p bin/remote_adapter bin/remote_adapter
+
+# en otra terminal del mismo contenedor: un remote_player por adapter (puerto 9000 + id)
+bin/remote_player 127.0.0.1 9000 &
+bin/remote_player 127.0.0.1 9001 &
+```
+
+Se puede arrancar cualquiera de los dos lados primero: el adapter espera al player hasta 30s y el
+player reintenta conectarse hasta 30s.
+
+Dos máquinas, con túnel SSH (master y adapters en la máquina A, players en la B):
+
+```
+# en A: master con dos adapters
+bin/master -w 10 -h 10 -p bin/remote_adapter bin/remote_adapter
+
+# en B: tunel que reenvia los puertos de los adapters de A
+ssh -N -L 9000:localhost:9000 -L 9001:localhost:9001 usuario@maquinaA &
+
+# en B: los players, conectando al tunel local
+bin/remote_player 127.0.0.1 9000 &
+bin/remote_player 127.0.0.1 9001 &
+```
 
 ## Limitaciones
 
@@ -323,15 +476,18 @@ una rama de bonus aparte.
 - Los chequeos de consistencia de protocolo que hace el master de referencia (los mensajes tipo
   "View must sem_post(B)") no están replicados en nuestro master: el enunciado aclara
   explícitamente que no es necesario implementarlos.
-- El cierre ordenado del camino de error asume que los semáforos siguen usables, que es el caso de
-  todos los errores que el master puede encontrar hoy (son locales suyos: `pselect`,
-  `clock_gettime`, `nanosleep`). Si abortara teniendo `state_mutex` tomado —solo posible si fallara
-  el propio `sem_post` que lo libera—, un jugador podría quedarse esperando el lock y el `waitpid`
-  del master no volvería. Se prefirió eso antes que volver a matar a los hijos con `SIGKILL`.
-- No se corrió PVS-Studio: no está disponible en la imagen `agodio/itba-so-multiarch:3.1` ni se
-  cuenta con licencia para correrlo aparte. Sí se corrió Valgrind (`--leak-check=full
-  --show-leak-kinds=all --track-fds=yes --trace-children=yes`) sobre los tres binarios dentro del
-  contenedor de la cátedra, sin errores.
+- **(bonus)** La configuración por variable de entorno (`CHOMPCHAMPS_PORT_BASE` y los timeouts)
+  solo funciona lanzando el `remote_adapter` con nuestro propio master. Bajo `spec/ChompChamps`
+  quedan fijos en su default (`9000 + id`, 30s) — ver _Problemas encontrados_.
+- **(bonus)** Un solo `remote_player` por `remote_adapter`, sin reconexión. Si se cae a mitad de
+  partida, ese jugador termina y nadie puede tomar su lugar en la misma partida.
+- **(bonus)** Mezclar jugadores locales y remotos en la misma partida es posible pero injusto: el
+  local decide al instante, el remoto paga un _round-trip_ TCP por turno. Verificado en pruebas
+  locales (sin latencia de red real de por medio): el local llega a hacer entre 2 y 3 veces más
+  movimientos válidos que el remoto en la misma partida. Con dos máquinas de verdad la diferencia
+  sería peor.
+- **(bonus)** El canal TCP no tiene autenticación ni cifrado: el primero que se conecta al puerto
+  del adapter es aceptado como su `remote_player` (backlog de 1), sin verificar identidad.
 
 ## Problemas encontrados y soluciones
 
@@ -352,23 +508,26 @@ una rama de bonus aparte.
   tercer semáforo de nueve no se pudo inicializar). En todos los casos se hace rollback explícito
   de lo ya creado antes de devolver el error, para no dejar memoria compartida, semáforos, pipes o
   procesos húerfanos.
-- **`SIGPIPE` mata al jugador antes de que llegue a limpiar.** Al implementar el cierre ordenado del
-  camino de error se vio que, con la acción por defecto de `SIGPIPE`, el jugador que alcanzaba a
-  escribir su movimiento justo después de que el master cerrara el pipe moría por la señal, y el
-  master lo reportaba como `signaled (13: Broken pipe)` en vez de `exited (0)`: forzando el error a
-  mano pasaba en 4 de 84 corridas. Se resolvió ignorando `SIGPIPE` en el jugador y tratando el
-  `EPIPE` del `write` como fin de partida.
 - **`basename(3)` puede mutar su argumento.** La versión POSIX declarada en `<libgen.h>` puede
   modificar el string de entrada, pero `player_paths` apunta directamente a `argv` del master, que
   no se debe mutar. Se resolvió con una implementación propia (`path_basename` en
   `src/master/players.c`) que solo lee el string.
-- **Dos contenedores en paralelo no comparten memoria compartida.** Cada `docker run` aislado
-  arranca con su propio `/dev/shm`, así que correr `master` y `view`/`player` en terminales
-  separadas con `docker run` distintos no funciona: hace falta `--ipc=host` en ambos o correr todo
-  con `docker exec` sobre el mismo contenedor.
+- **(bonus) Un `accept()` sin cota cuelga al master.** Si nadie conecta al `remote_player` de un
+  adapter, un `accept()` bloqueante espera para siempre — pero el master hace `waitpid` de sus
+  hijos al terminar, así que un adapter colgado lo cuelga a él también. Se resolvió con `poll()` con timeout antes del `accept`, configurable por
+  `CHOMPCHAMPS_ACCEPT_TIMEOUT`.
+- **(bonus) Un `connect()` a través de un túnel SSH miente.** El cliente SSH acepta la conexión
+  local aunque del otro lado todavía no haya nadie escuchando; el fallo real recién aparece cuando
+  no llega el handshake. Reintentar solo el `connect()` no alcanzaba —el `remote_player` se
+  "conectaba" bien y se quedaba esperando un handshake que nunca iba a llegar—, así que se reintenta
+  el par `connect()` + handshake completo, no cada uno por separado.
+- **(bonus) `execve()` con `envp` vacío bajo el master de referencia.** Las variables
+  `CHOMPCHAMPS_*` andan con nuestro propio master (`execv`, hereda `environ`) pero no con
+  `spec/ChompChamps` (`execve` con `envp` vacío, verificado con un binario espía que reportó 0
+  variables recibidas), consistente con que además baja de privilegios con `setuid` antes de
+  ejecutar binarios ajenos. Ver _Limitaciones_.
 
 ## Referencias
 
 - Master de referencia de la cátedra: `spec/ChompChamps` (no versionado). Ante una discrepancia
   entre el enunciado y ese binario, prevalece el binario, salvo error reconocido por la cátedra.
-- Convenciones de código y de git de este repo: [CLAUDE.md](CLAUDE.md).
