@@ -278,7 +278,7 @@ stateDiagram-v2
 
 ## Bonus: jugadores remotos
 
-**Implementado solo en la rama `bonus`.** Commit: `1e985db` (último commit de la rama que toca
+**Implementado solo en la rama `bonus`.** Commit: `364ad73` (último commit de la rama que toca
 código; los posteriores solo cambian el README). Para replicarlo: `git checkout bonus`, compilar
 como se indica en [Compilación](#compilación) y seguir [Ejecución del bonus](#ejecución-del-bonus).
 
@@ -431,6 +431,10 @@ bin/remote_player 127.0.0.1 9001 &
   horario. No es óptima (el enunciado no lo exige), pero decide de forma automática y
   determinística y solo elige celdas que ve libres (otro jugador puede ganarle esa celda antes de
   que el master procese la solicitud, y entonces cuenta como inválida).
+- **Valgrind reporta bloques "possibly lost" en la vista cuando corre en una terminal** (unos
+  700 bytes, sin ningún "definitely lost"). No son pérdidas de nuestro código: esa memoria la
+  reserva ncurses (`libncurses`/`libtinfo`) para su caché interna de secuencias de la terminal
+  durante `initscr()` y `doupdate()`, y la librería no la libera al terminar el proceso. Lo verificamos observando que en todas las trazas de Valgrind la memoria se reserva dentro de ncurses; nuestro código solo aparece como quien llama a initscr() y doupdate().
 - **(bonus)** La configuración por variable de entorno solo funciona con nuestro master. Bajo
   `spec/ChompChamps` quedan los defaults (`9000 + id`, 30 s).
 - **(bonus)** Un solo `remote_player` por `remote_adapter`, sin reconexión: si se cae a mitad de
