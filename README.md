@@ -19,8 +19,7 @@ make          # compila los 3 binarios obligatorios y los 2 del bonus (bin/remot
 make clean    # borra bin/ y obj/
 ```
 
-El enunciado exige desarrollar, compilar y correr todo dentro de la imagen Docker de la cátedra
-(trae Valgrind y es donde se evalúan los binarios):
+El enunciado exige desarrollar, compilar y correr todo dentro de la imagen Docker de la cátedra:
 
 ```
 docker pull agodio/itba-so-multiarch:3.1
@@ -38,7 +37,7 @@ La vista usa **ncurses** . La imagen de la cátedra trae la librería pero no su
 apt-get update && apt-get install -y libncurses-dev
 ```
 
-En Mac (particularmente Apple Silicon) el `make` fuera del contenedor ni siquiera linkea: falta
+En Mac (particularmente Apple Silicon) el `make` fuera del contenedor no linkea: falta
 `-lrt` y `sem_init`/`sem_destroy` están deprecados fuera de Linux. No usar el host para compilar
 ni para correr los binarios, y no asumir que Valgrind está disponible ahí.
 
@@ -250,11 +249,7 @@ turno a un intercambio con un `remote_player` del otro lado de la red. **No se m
 los tres binarios obligatorios** ni el header compartido: el master no sabe que uno de sus
 "jugadores" está en otra máquina.
 
-**Implementado en la rama `bonus`** (no está mergeada a `main`: `git diff main...bonus` son solo
-los archivos nuevos de acá abajo más comentarios removidos en `src/master/game_loop.c`,
-`src/view/main.c` y `src/view/colors.c`, sin ningún cambio de lógica). El commit `ddcc379`
-(`refactor: quitar el retry de EINTR en net.c`) es el último que toca código del bonus; los commits
-del bonus en sí van de `b674ad0` a `ddcc379` (`git log b674ad0..ddcc379` para verlos todos). Para
+**Implementado en la rama `bonus`** (no está mergeada a `main`). Para
 replicarlo: `git checkout bonus`, `make`, y las instrucciones de la sección "Ejecución" de este
 mismo bloque de Bonus, más abajo.
 
@@ -310,12 +305,6 @@ máquina de estados:
    la respuesta de 1 byte (el movimiento `0..7`, o `0xFF` = "sin movimiento válido"). Un
    _round-trip_ por turno.
 
-**Transparencia de ubicación (RPC).** La idea de fondo es la **llamada a procedimiento remoto**:
-"decidir un movimiento" era una llamada local (`strategy_decide_move`) y pasa a viajar por la red.
-Toda RPC tiene las mismas partes: _marshalling_ de los argumentos (serializar el estado),
-transporte, ejecución remota, _marshalling_ del resultado, _unmarshalling_ y retorno. El
-`MoveProvider` hace ese salto transparente para `adapter_run`, que no distingue local de remoto.
-
 **Concurrencia: no retener locks durante E/S de red.** Una sección crítica debe ser corta y
 **nunca bloquearse en E/S de latencia no acotada**. Si el adapter retuviera `writer_mutex`/
 `state_mutex` durante el round-trip TCP, congelaría al master y a todos los jugadores por lo que
@@ -359,9 +348,7 @@ lado todavía no escuche nadie; el fallo real recién aparece cuando no llega el
 ### Arquitectura
 
 `src/remote_common/` no vive en `src/shared/` a propósito: ese directorio entra entero en master,
-view y player, que no usan sockets. El `remote_player` referencia `src/player/strategy.c` tal cual
-(vía Makefile, con un `-Isrc/player` _target-specific_), sin moverla ni duplicarla, para no tocar
-nada de lo obligatorio.
+view y player, que no usan sockets. El `remote_player` referencia `src/player/strategy.c` tal cual, sin moverla ni duplicarla, para no tocar nada de lo obligatorio.
 
 ```mermaid
 flowchart LR
@@ -472,10 +459,6 @@ bin/remote_player 127.0.0.1 9001 &
   (ver la sección de Vista más arriba); si no entra, avisa cuánto le falta en vez de dibujar un
   tablero cortado. Sin terminal (`stdout` redirigido) sigue respetando el protocolo con el master,
   simplemente no dibuja nada.
-- Máximo 9 jugadores por partida (`MAX_PLAYERS`), tal como fija el enunciado.
-- Los chequeos de consistencia de protocolo que hace el master de referencia (los mensajes tipo
-  "View must sem_post(B)") no están replicados en nuestro master: el enunciado aclara
-  explícitamente que no es necesario implementarlos.
 - **(bonus)** La configuración por variable de entorno (`CHOMPCHAMPS_PORT_BASE` y los timeouts)
   solo funciona lanzando el `remote_adapter` con nuestro propio master. Bajo `spec/ChompChamps`
   quedan fijos en su default (`9000 + id`, 30s) — ver _Problemas encontrados_.
@@ -491,8 +474,6 @@ bin/remote_player 127.0.0.1 9001 &
 
 ## Problemas encontrados y soluciones
 
-- **`-std=c11` no expone declaraciones POSIX.2008** (`ftruncate`, `sem_init`/`sem_destroy`,
-  `pselect`, ...) en glibc por sí solo. Se agregó `-D_POSIX_C_SOURCE=200809L` a `CFLAGS`.
 - **Un extremo de escritura de pipe abierto de más impide detectar EOF.** Si el master conservara
   una copia del extremo de escritura del pipe de un jugador, nunca vería EOF en el extremo de
   lectura aunque ese jugador terminara, y no podría detectar que quedó bloqueado/murió. Por eso el
@@ -514,8 +495,7 @@ bin/remote_player 127.0.0.1 9001 &
   `src/master/players.c`) que solo lee el string.
 - **(bonus) Un `accept()` sin cota cuelga al master.** Si nadie conecta al `remote_player` de un
   adapter, un `accept()` bloqueante espera para siempre — pero el master hace `waitpid` de sus
-  hijos al terminar, así que un adapter colgado lo cuelga a él también. Se resolvió con `poll()` con timeout antes del `accept`, configurable por
-  `CHOMPCHAMPS_ACCEPT_TIMEOUT`.
+  hijos al terminar, así que un adapter colgado lo cuelga a él también. Se resolvió con `poll()` con timeout antes del `accept`, configurable por `CHOMPCHAMPS_ACCEPT_TIMEOUT`.
 - **(bonus) Un `connect()` a través de un túnel SSH miente.** El cliente SSH acepta la conexión
   local aunque del otro lado todavía no haya nadie escuchando; el fallo real recién aparece cuando
   no llega el handshake. Reintentar solo el `connect()` no alcanzaba —el `remote_player` se
