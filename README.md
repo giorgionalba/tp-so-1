@@ -278,11 +278,6 @@ stateDiagram-v2
 
 ## Bonus: jugadores remotos
 
-**Implementado solo en la rama `bonus`, no mergeado a `main`.** Commit: `9a25a85` (último commit de
-la rama que toca código; los posteriores solo cambian documentación). Para replicarlo:
-`git checkout bonus`, compilar como se indica en [Compilación](#compilación) y seguir
-[Ejecución del bonus](#ejecución-del-bonus).
-
 El bonus permite correr un jugador en otra máquina, comunicándose por **TCP** en lugar de por la
 memoria compartida. **No se modificó ninguno de los tres binarios obligatorios** ni el header
 compartido: el master no sabe que uno de sus "jugadores" está en otra máquina. Se agregan dos
