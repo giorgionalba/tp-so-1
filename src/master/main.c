@@ -27,14 +27,17 @@ static void master_teardown(MasterStage stage, const MasterConfig *config, GameS
     switch (stage) {
         case STAGE_CHILDREN:
             finish_abort_children(state, sync, pipes, view_pid, state->player_count);
-            
+            /* fall through */
         case STAGE_PIPES:
             pipes_close_all(pipes, state->player_count);
+            /* fall through */
         case STAGE_SYNC_SEMS:
-            sync_destroy(sync);    
+            sync_destroy(sync);
+            /* fall through */
         case STAGE_SYNC_SHM:
             shm_unmap_sync(sync);
-            shm_unlink_sync();    
+            shm_unlink_sync();
+            /* fall through */
         case STAGE_STATE_SHM:
             shm_unmap_state(state, config->width, config->height);
             shm_unlink_state();
