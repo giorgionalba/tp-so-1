@@ -99,12 +99,17 @@ static int handle_player_gone(GameState *state, GameSync *sync, PlayerPipe pipes
 
 static int service_ready_players(GameState *state, GameSync *sync, PlayerPipe pipes[],
                                   unsigned char player_count, const fd_set *read_fds, ViewNotifier *view,
-                                  unsigned char *next, bool *had_valid_move) {
+                                  unsigned long handled_sigusr1_count, unsigned char *next,
+                                  bool *had_valid_move) {
     *had_valid_move = false;
 
     unsigned char round_start = *next;
 
     for (unsigned char offset = 0; offset < player_count; offset++) {
+        if (signals_pending(handled_sigusr1_count)) {
+            break;
+        }
+
         unsigned char id = (unsigned char)((round_start + offset) % player_count);
 
         if (!FD_ISSET(pipes[id].read_fd, read_fds)) {
@@ -264,8 +269,8 @@ int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned
         }
 
         bool had_valid_move;
-        if (service_ready_players(state, sync, pipes, player_count, &read_fds, &view, &next,
-                                   &had_valid_move) == -1) {
+        if (service_ready_players(state, sync, pipes, player_count, &read_fds, &view,
+                                   handled_sigusr1_count, &next, &had_valid_move) == -1) {
             return -1;
         }
 

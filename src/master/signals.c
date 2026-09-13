@@ -55,6 +55,10 @@ unsigned long signals_sigusr1_count(void) {
     return (unsigned long)sigusr1_count;
 }
 
+bool signals_pending(unsigned long handled_sigusr1_count) {
+    return signals_got_sigterm() || signals_sigusr1_count() != handled_sigusr1_count;
+}
+
 int signals_block(sigset_t *old_mask) {
     return sigprocmask(SIG_BLOCK, &critical_section_signals, old_mask);
 }
