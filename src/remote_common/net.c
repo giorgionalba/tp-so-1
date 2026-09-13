@@ -27,9 +27,6 @@ int net_listen(unsigned short port) {
         return -1;
     }
 
-    /* SO_REUSEADDR: sin esto, volver a levantar el adapter en el mismo puerto
-     * apenas termina una partida falla con EADDRINUSE mientras el socket
-     * anterior sigue en TIME_WAIT. */
     int enable = 1;
     if (setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &enable, sizeof(enable)) == -1) {
         return close_and_restore_errno(fd, errno);
@@ -84,8 +81,6 @@ int net_connect(const char *host, unsigned short port) {
 
     struct addrinfo *candidates;
     if (getaddrinfo(host, port_str, &hints, &candidates) != 0) {
-        /* getaddrinfo no usa errno: se traduce a uno razonable para que el
-         * llamador pueda reportar el fallo con strerror como el resto. */
         errno = EHOSTUNREACH;
         return -1;
     }
@@ -118,8 +113,6 @@ int send_all(int fd, const void *buf, size_t len) {
     size_t sent = 0;
 
     while (sent < len) {
-        /* MSG_NOSIGNAL: si el otro extremo ya cerro, se quiere EPIPE como
-         * error normal y no que SIGPIPE mate al proceso. */
         ssize_t written = send(fd, bytes + sent, len - sent, MSG_NOSIGNAL);
         if (written == -1) {
             return -1;
