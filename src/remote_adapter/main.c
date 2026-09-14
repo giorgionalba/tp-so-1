@@ -20,9 +20,6 @@ static int connect_to_remote_player(unsigned short width, unsigned short height,
         return -1;
     }
 
-    fprintf(stderr, "remote_adapter: jugador %u esperando al remote_player en el puerto %hu\n",
-            (unsigned int)id, port);
-
     unsigned int accept_timeout = protocol_accept_timeout_sec();
     int fd = net_accept(listen_fd, accept_timeout);
     int saved_errno = errno;
@@ -44,7 +41,6 @@ static int connect_to_remote_player(unsigned short width, unsigned short height,
         return -1;
     }
 
-    fprintf(stderr, "remote_adapter: jugador %u conectado\n", (unsigned int)id);
     return fd;
 }
 
