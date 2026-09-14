@@ -8,7 +8,7 @@
 #define WIDTH_HEIGHT_STR_LEN 6
 
 _Noreturn void child_exec_board_args(const char *path, unsigned short width, unsigned short height,
-                                      const char *extra_arg) {
+                                     const char *extra_arg) {
     char width_str[WIDTH_HEIGHT_STR_LEN];
     char height_str[WIDTH_HEIGHT_STR_LEN];
     snprintf(width_str, sizeof(width_str), "%hu", width);

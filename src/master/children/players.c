@@ -30,7 +30,7 @@ void players_init_names(GameState *state, const char *player_paths[], unsigned c
 }
 
 static _Noreturn void player_child_exec(const char *path, unsigned short width, unsigned short height,
-                                         unsigned char id, PlayerPipe pipes[], unsigned char player_count) {
+                                        unsigned char id, PlayerPipe pipes[], unsigned char player_count) {
     if (dup2(pipes[id].write_fd, STDOUT_FILENO) == -1) {
         perror("dup2");
         _exit(EXIT_FAILURE);
@@ -45,7 +45,7 @@ static _Noreturn void player_child_exec(const char *path, unsigned short width, 
 }
 
 int players_spawn(GameState *state, GameSync *sync, const char *player_paths[], PlayerPipe pipes[],
-                   unsigned char player_count) {
+                  unsigned char player_count) {
     for (unsigned char id = 0; id < player_count; id++) {
         pid_t pid = fork();
         if (pid == -1) {

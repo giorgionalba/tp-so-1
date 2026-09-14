@@ -9,7 +9,7 @@
 #define NO_VIEW_PID (-1)
 
 int view_spawn(const char *view_path, unsigned short width, unsigned short height, PlayerPipe pipes[],
-                unsigned char player_count, pid_t *view_pid);
+               unsigned char player_count, pid_t *view_pid);
 
 int view_has_exited(pid_t view_pid, bool *exited);
 

@@ -36,8 +36,7 @@ int signals_setup(void) {
         return -1;
     }
 
-    if (sigemptyset(&critical_section_signals) == -1 ||
-        sigaddset(&critical_section_signals, SIGTERM) == -1 ||
+    if (sigemptyset(&critical_section_signals) == -1 || sigaddset(&critical_section_signals, SIGTERM) == -1 ||
         sigaddset(&critical_section_signals, SIGUSR1) == -1) {
         return -1;
     }
