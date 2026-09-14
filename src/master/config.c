@@ -115,7 +115,6 @@ int parse_master_args(int argc, char *argv[], MasterConfig *config) {
             continue;
         }
 
-        /* El resto de las opciones toman exactamente un valor. */
         if (i + 1 >= argc) {
             fprintf(stderr, "Falta valor para %s\n", opt);
             print_usage(argv[0]);
