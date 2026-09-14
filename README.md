@@ -278,7 +278,7 @@ stateDiagram-v2
 
 ## Bonus: jugadores remotos
 
-**Implementado solo en la rama `bonus`.** Commit: `e942a0f` (último commit de la rama que toca
+**Implementado solo en la rama `bonus`.** Commit: `c342ecb` (último commit de la rama que toca
 código; los posteriores solo cambian el README). Para replicarlo: `git checkout bonus`, compilar
 como se indica en [Compilación](#compilación) y seguir [Ejecución del bonus](#ejecución-del-bonus).
 
