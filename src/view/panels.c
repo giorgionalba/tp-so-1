@@ -236,7 +236,8 @@ static void format_outcome(const GameState *state, char *text, size_t size) {
         snprintf(text, size, "empate en %u puntos", best->score);
         return;
     }
-    snprintf(text, size, "gana %.*s con %u puntos", PLAYER_NAME_LEN, best->name, best->score);
+    snprintf(text, size, "gana %.*s (%u) con %u puntos", PLAYER_NAME_LEN, best->name,
+             (unsigned int)ranking[0], best->score);
 }
 
 static unsigned int total_moves(const GameState *state) {
