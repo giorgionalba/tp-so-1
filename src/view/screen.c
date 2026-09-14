@@ -104,8 +104,8 @@ static void draw_terminal_too_small(void) {
     wattron(stdscr, style);
     mvprintw(0, 0, "Terminal demasiado chica");
     wattroff(stdscr, style);
-    mvprintw(1, 0, "Hacen falta %d columnas x %d filas (hay %d x %d)", required_cols, required_rows,
-             cols, rows);
+    mvprintw(1, 0, "Hacen falta %d columnas x %d filas (hay %d x %d)", required_cols, required_rows, cols,
+             rows);
     refresh();
 }
 

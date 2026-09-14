@@ -15,7 +15,7 @@
 #include <unistd.h>
 
 static int build_read_fds(const GameState *state, const PlayerPipe pipes[], unsigned char player_count,
-                           fd_set *read_fds) {
+                          fd_set *read_fds) {
     FD_ZERO(read_fds);
     int max_fd = -1;
 
@@ -43,7 +43,7 @@ static unsigned char count_blocked_players(const GameState *state, unsigned char
 }
 
 static int handle_move_request(GameState *state, GameSync *sync, unsigned char id, unsigned char move,
-                                unsigned char player_count, ViewNotifier *view, bool *valid) {
+                               unsigned char player_count, ViewNotifier *view, bool *valid) {
     if (state_writer_lock(sync) == -1) {
         return -1;
     }
@@ -69,7 +69,7 @@ static int handle_move_request(GameState *state, GameSync *sync, unsigned char i
 }
 
 static int handle_player_gone(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned char id,
-                               bool read_failed, int read_errno, ViewNotifier *view) {
+                              bool read_failed, int read_errno, ViewNotifier *view) {
     if (state_writer_lock(sync) == -1) {
         return -1;
     }
@@ -96,9 +96,9 @@ static int handle_player_gone(GameState *state, GameSync *sync, PlayerPipe pipes
 }
 
 static int service_ready_players(GameState *state, GameSync *sync, PlayerPipe pipes[],
-                                  unsigned char player_count, const fd_set *read_fds, ViewNotifier *view,
-                                  unsigned long handled_sigusr1_count, unsigned char *next,
-                                  bool *had_valid_move) {
+                                 unsigned char player_count, const fd_set *read_fds, ViewNotifier *view,
+                                 unsigned long handled_sigusr1_count, unsigned char *next,
+                                 bool *had_valid_move) {
     *had_valid_move = false;
 
     unsigned char round_start = *next;
@@ -144,7 +144,7 @@ static int service_ready_players(GameState *state, GameSync *sync, PlayerPipe pi
 }
 
 static int toggle_pause(GameState *state, GameSync *sync, struct timespec *deadline,
-                         struct timespec *pause_started_at, ViewNotifier *view) {
+                        struct timespec *pause_started_at, ViewNotifier *view) {
     struct timespec now;
     if (monotonic_now(&now) == -1) {
         return -1;
@@ -169,7 +169,7 @@ static int toggle_pause(GameState *state, GameSync *sync, struct timespec *deadl
 }
 
 int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned char player_count,
-                   unsigned int delay_ms, unsigned int timeout_sec, pid_t view_pid) {
+                  unsigned int delay_ms, unsigned int timeout_sec, pid_t view_pid) {
     ViewNotifier view;
     view_notifier_init(&view, view_pid, delay_ms);
 
@@ -231,7 +231,7 @@ int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned
         int ready = 0;
         if (!sigterm_pending && !sigusr1_toggle) {
             ready = waiting_paused ? pselect(0, NULL, NULL, NULL, NULL, &old_mask)
-                                    : pselect(max_fd + 1, &read_fds, NULL, NULL, &remaining, &old_mask);
+                                   : pselect(max_fd + 1, &read_fds, NULL, NULL, &remaining, &old_mask);
         }
         int saved_errno = errno;
         if (signals_unblock() == -1) {
@@ -267,8 +267,8 @@ int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned
         }
 
         bool had_valid_move;
-        if (service_ready_players(state, sync, pipes, player_count, &read_fds, &view,
-                                   handled_sigusr1_count, &next, &had_valid_move) == -1) {
+        if (service_ready_players(state, sync, pipes, player_count, &read_fds, &view, handled_sigusr1_count,
+                                  &next, &had_valid_move) == -1) {
             return -1;
         }
 

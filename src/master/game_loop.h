@@ -8,6 +8,6 @@
 #include <sys/types.h>
 
 int game_loop_run(GameState *state, GameSync *sync, PlayerPipe pipes[], unsigned char player_count,
-                   unsigned int delay_ms, unsigned int timeout_sec, pid_t view_pid);
+                  unsigned int delay_ms, unsigned int timeout_sec, pid_t view_pid);
 
 #endif

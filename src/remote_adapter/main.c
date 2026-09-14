@@ -16,8 +16,7 @@ static int connect_to_remote_player(unsigned short width, unsigned short height,
 
     int listen_fd = net_listen(port);
     if (listen_fd == -1) {
-        fprintf(stderr, "remote_adapter: no se pudo escuchar en el puerto %hu (%s)\n", port,
-                strerror(errno));
+        fprintf(stderr, "remote_adapter: no se pudo escuchar en el puerto %hu (%s)\n", port, strerror(errno));
         return -1;
     }
 

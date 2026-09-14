@@ -174,8 +174,7 @@ static void draw_scoreboard_headings(WINDOW *win) {
 
     attr_t border = ui_attr(UI_BORDER);
     wattron(win, border);
-    mvwhline(win, SCOREBOARD_SEPARATOR_ROW, PANEL_BORDER, ACS_HLINE,
-             getmaxx(win) - 2 * PANEL_BORDER);
+    mvwhline(win, SCOREBOARD_SEPARATOR_ROW, PANEL_BORDER, ACS_HLINE, getmaxx(win) - 2 * PANEL_BORDER);
     wattroff(win, border);
 }
 
@@ -281,8 +280,8 @@ int panel_board_height(const GameState *state) {
 
 int panel_scoreboard_min_width(void) {
     int table = COL_ID_WIDTH + COL_GAP + COL_NAME_WIDTH + COL_GAP + COL_SCORE_WIDTH + COL_GAP +
-                COL_MOVES_WIDTH + COL_GAP + COL_MOVES_WIDTH + COL_GAP + COL_POSITION_WIDTH +
-                COL_GAP + COL_STATE_WIDTH;
+                COL_MOVES_WIDTH + COL_GAP + COL_MOVES_WIDTH + COL_GAP + COL_POSITION_WIDTH + COL_GAP +
+                COL_STATE_WIDTH;
     return SCOREBOARD_TABLE_COL + table + PANEL_BORDER;
 }
 

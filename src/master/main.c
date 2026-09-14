@@ -20,8 +20,8 @@ typedef enum {
     STAGE_CHILDREN    /* + hijos forkeados */
 } MasterStage;
 
-static void master_teardown(MasterStage stage, const MasterConfig *config, GameState *state,
-                             GameSync *sync, PlayerPipe pipes[], pid_t view_pid) {
+static void master_teardown(MasterStage stage, const MasterConfig *config, GameState *state, GameSync *sync,
+                            PlayerPipe pipes[], pid_t view_pid) {
     switch (stage) {
         case STAGE_CHILDREN:
             finish_abort_children(state, sync, pipes, view_pid, state->player_count);
@@ -90,16 +90,15 @@ int main(int argc, char *argv[]) {
         return EXIT_FAILURE;
     }
 
-    if (config.view_path != NULL &&
-        view_spawn(config.view_path, state->width, state->height, pipes, state->player_count, &view_pid) ==
-            -1) {
+    if (config.view_path != NULL && view_spawn(config.view_path, state->width, state->height, pipes,
+                                               state->player_count, &view_pid) == -1) {
         perror("view_spawn");
         master_teardown(STAGE_CHILDREN, &config, state, sync, pipes, view_pid);
         return EXIT_FAILURE;
     }
 
     if (game_loop_run(state, sync, pipes, state->player_count, config.delay_ms, config.timeout_sec,
-                       view_pid) == -1) {
+                      view_pid) == -1) {
         perror("game_loop_run");
         master_teardown(STAGE_CHILDREN, &config, state, sync, pipes, view_pid);
         return EXIT_FAILURE;

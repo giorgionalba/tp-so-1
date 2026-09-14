@@ -13,7 +13,7 @@
 #define CONNECT_RETRY_INTERVAL_SEC 1
 
 static int connect_and_handshake(const char *host, unsigned short port, unsigned int timeout_sec,
-                                  RemoteHandshake *handshake) {
+                                 RemoteHandshake *handshake) {
     unsigned int waited = 0;
 
     for (;;) {
@@ -52,8 +52,8 @@ int main(int argc, char *argv[]) {
     RemoteHandshake handshake;
     int fd = connect_and_handshake(argv[1], port, connect_timeout, &handshake);
     if (fd == -1) {
-        fprintf(stderr, "remote_player: no se pudo establecer la conexion con %s:%hu (%s)\n",
-                argv[1], port, strerror(errno));
+        fprintf(stderr, "remote_player: no se pudo establecer la conexion con %s:%hu (%s)\n", argv[1], port,
+                strerror(errno));
         return 1;
     }
 
@@ -72,14 +72,12 @@ int main(int argc, char *argv[]) {
     int result = 0;
     for (;;) {
         if (protocol_recv_state(fd, state) == -1) {
-            fprintf(stderr, "remote_player: se cerro la conexion, fin de la partida (%s)\n",
-                    strerror(errno));
+            fprintf(stderr, "remote_player: se cerro la conexion, fin de la partida (%s)\n", strerror(errno));
             break;
         }
 
         unsigned char move;
-        unsigned char response =
-            strategy_decide_move(state, handshake.id, &move) ? move : REMOTE_MOVE_NONE;
+        unsigned char response = strategy_decide_move(state, handshake.id, &move) ? move : REMOTE_MOVE_NONE;
 
         if (protocol_send_move(fd, response) == -1) {
             fprintf(stderr, "remote_player: no se pudo enviar el movimiento (%s)\n", strerror(errno));

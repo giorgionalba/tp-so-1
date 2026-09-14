@@ -10,8 +10,7 @@
 #define SHM_STATE_MODE 0640
 #define SHM_SYNC_MODE 0660
 
-static int shm_map(const char *name, size_t size, int open_flags, mode_t mode, int prot,
-                   void **out) {
+static int shm_map(const char *name, size_t size, int open_flags, mode_t mode, int prot, void **out) {
     int create = (open_flags & O_CREAT) != 0;
     int fd = shm_open(name, open_flags, mode);
     if (fd == -1) {
@@ -44,8 +43,8 @@ static int shm_map(const char *name, size_t size, int open_flags, mode_t mode, i
 int shm_create_state(unsigned short width, unsigned short height, GameState **state) {
     size_t size = game_state_size(width, height);
     void *addr;
-    if (shm_map(SHM_STATE_NAME, size, O_CREAT | O_EXCL | O_RDWR, SHM_STATE_MODE,
-                PROT_READ | PROT_WRITE, &addr) == -1) {
+    if (shm_map(SHM_STATE_NAME, size, O_CREAT | O_EXCL | O_RDWR, SHM_STATE_MODE, PROT_READ | PROT_WRITE,
+                &addr) == -1) {
         return -1;
     }
     memset(addr, 0, size);

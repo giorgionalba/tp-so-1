@@ -20,12 +20,10 @@ static void print_usage(const char *prog) {
             "  -s seed     semilla para la generacion del tablero (default: time(NULL))\n"
             "  -v view     ruta del binario de la vista (default: sin vista)\n"
             "  -p players  rutas de los binarios de los jugadores (minimo 1, maximo %d)\n",
-            prog, DEFAULT_WIDTH, DEFAULT_HEIGHT, DEFAULT_DELAY_MS, DEFAULT_TIMEOUT_SEC,
-            MAX_PLAYERS);
+            prog, DEFAULT_WIDTH, DEFAULT_HEIGHT, DEFAULT_DELAY_MS, DEFAULT_TIMEOUT_SEC, MAX_PLAYERS);
 }
 
-static int parse_ushort_min(const char *opt, const char *str, unsigned short min,
-                             unsigned short *out) {
+static int parse_ushort_min(const char *opt, const char *str, unsigned short min, unsigned short *out) {
     unsigned short value;
     if (parse_ushort(str, &value) == -1) {
         fprintf(stderr, "Valor invalido para %s: '%s'\n", opt, str);

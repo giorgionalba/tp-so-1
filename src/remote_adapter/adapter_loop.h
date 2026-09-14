@@ -11,6 +11,6 @@ typedef struct {
 } MoveProvider;
 
 int adapter_run(GameState *state, GameSync *sync, unsigned char id, unsigned short width,
-                 unsigned short height, const MoveProvider *provider);
+                unsigned short height, const MoveProvider *provider);
 
 #endif

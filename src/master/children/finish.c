@@ -81,7 +81,7 @@ static int wait_players(const GameState *state, unsigned char player_count) {
 }
 
 int finish_wait_children(const GameState *state, GameSync *sync, const PlayerPipe pipes[], pid_t view_pid,
-                          unsigned char player_count) {
+                         unsigned char player_count) {
     if (release_live_players(pipes, sync, player_count) == -1) {
         return -1;
     }
@@ -94,7 +94,7 @@ int finish_wait_children(const GameState *state, GameSync *sync, const PlayerPip
 }
 
 static void wake_children(GameState *state, GameSync *sync, PlayerPipe pipes[], pid_t view_pid,
-                           unsigned char player_count) {
+                          unsigned char player_count) {
     state->game_over = true;
 
     bool live[MAX_PLAYERS];
@@ -116,7 +116,7 @@ static void wake_children(GameState *state, GameSync *sync, PlayerPipe pipes[], 
 }
 
 void finish_abort_children(GameState *state, GameSync *sync, PlayerPipe pipes[], pid_t view_pid,
-                            unsigned char player_count) {
+                           unsigned char player_count) {
     wake_children(state, sync, pipes, view_pid, player_count);
     wait_view(view_pid);
     wait_players(state, player_count);

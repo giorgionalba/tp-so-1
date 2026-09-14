@@ -6,13 +6,13 @@
 #include <unistd.h>
 
 static _Noreturn void view_child_exec(const char *view_path, unsigned short width, unsigned short height,
-                                       PlayerPipe pipes[], unsigned char player_count) {
+                                      PlayerPipe pipes[], unsigned char player_count) {
     pipes_close_all(pipes, player_count);
     child_exec_board_args(view_path, width, height, NULL);
 }
 
 int view_spawn(const char *view_path, unsigned short width, unsigned short height, PlayerPipe pipes[],
-                unsigned char player_count, pid_t *view_pid) {
+               unsigned char player_count, pid_t *view_pid) {
     pid_t pid = fork();
     if (pid == -1) {
         return -1;

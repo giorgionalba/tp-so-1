@@ -3,7 +3,7 @@
 #include <stdlib.h>
 
 static unsigned char best_sector_columns(unsigned short width, unsigned short height,
-                                          unsigned char player_count) {
+                                         unsigned char player_count) {
     unsigned char best_cols = 1;
     int best_diff = -1;
 

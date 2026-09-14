@@ -7,7 +7,7 @@
 #include <unistd.h>
 
 int adapter_run(GameState *state, GameSync *sync, unsigned char id, unsigned short width,
-                 unsigned short height, const MoveProvider *provider) {
+                unsigned short height, const MoveProvider *provider) {
     size_t snapshot_size = game_state_size(width, height);
     GameState *snapshot = malloc(snapshot_size);
     if (snapshot == NULL) {
