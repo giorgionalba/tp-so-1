@@ -1,6 +1,23 @@
 #include "strategy.h"
+#include <stdio.h>
 
 bool strategy_decide_move(const GameState *state, unsigned char id, unsigned char *move) {
+    int c;
+    do {
+        c = getchar();
+    } while (c == '\n');
+
+    if(c == EOF) {
+        return false;
+    }
+
+    *move = (unsigned char)(c - '0');
+
+    return true;
+}
+
+  
+bool strategy_decide_move2(const GameState *state, unsigned char id, unsigned char *move) {
     const Player *player = &state->players[id];
     int best_dir = -1;
     signed char best_reward = 0;

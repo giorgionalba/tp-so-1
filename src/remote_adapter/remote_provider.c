@@ -25,12 +25,6 @@ static bool tcp_decide_move(void *ctx, const GameState *state, unsigned char id,
         return false;
     }
 
-    if (response >= NUM_DIRECTIONS) {
-        fprintf(stderr, "remote_adapter: el remote_player respondio un movimiento invalido (%u)\n",
-                (unsigned int)response);
-        return false;
-    }
-
     *move = response;
     return true;
 }
