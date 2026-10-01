@@ -1,6 +1,8 @@
 #include "strategy.h"
 #include <stdio.h>
 
+#define INVALID_MOVE 9
+
 bool strategy_decide_move(const GameState *state, unsigned char id, unsigned char *move) {
     (void)state;
     (void)id;
@@ -14,7 +16,7 @@ bool strategy_decide_move(const GameState *state, unsigned char id, unsigned cha
         return false;
     }
 
-    *move = (unsigned char)(c - '0');
+    *move = (c == '/') ? INVALID_MOVE : (unsigned char)(c - '0');
 
     return true;
 }
