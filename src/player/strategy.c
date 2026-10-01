@@ -2,6 +2,9 @@
 #include <stdio.h>
 
 bool strategy_decide_move(const GameState *state, unsigned char id, unsigned char *move) {
+    (void)state;
+    (void)id;
+
     int c;
     do {
         c = getchar();
